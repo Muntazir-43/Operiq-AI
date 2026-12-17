@@ -1,0 +1,10 @@
+SYNTHETIC DEMONSTRATION DOCUMENT — RESTRICTED MANAGER & ADMINISTRATOR POLICY
+
+# 1. Confidential Manager Compensation Bands
+Annual discretionary performance bonuses for department leads range from 12% to 18% of base salary, calibrated during Q4 Executive Calibration Reviews. Out-of-cycle retention grants exceeding $15,000 require Chief People Officer and CFO co-approval.
+
+# 2. Formal Escalation and Performance Improvement Plans
+Managers initiating a 60-day Performance Improvement Plan (PIP) must submit draft measurable milestones to HR Legal at least 5 business days before notifying the employee. All PIP documentation is strictly restricted to Managers, HR Directors, and System Administrators.
+
+# 3. Executive Incident Escalation Protocol
+Severity-1 customer or security incidents affecting more than 50 accounts must be escalated to the VP of Engineering within 30 minutes using the internal bridge code NEXUS-EXEC-904.

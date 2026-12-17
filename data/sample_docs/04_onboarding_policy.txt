@@ -1,0 +1,12 @@
+SYNTHETIC DEMONSTRATION DOCUMENT — FOR NEXUS AI MVP TESTING ONLY
+
+# 1. Pre-Boarding and Day One Setup
+New hires receive their corporate email, SSO invite, and laptop shipping tracking link 5 business days before their start date. On Day 1, employees attend a 60-minute IT & Security orientation at 9:30 AM, followed by an HR benefits briefing at 11:00 AM.
+
+# 2. Onboarding Buddy Program
+Every new employee is paired with an Onboarding Buddy from their department for their first 60 days. The buddy hosts twice-weekly 15-minute check-ins during the first two weeks to help navigate internal tools, codebases, and team rituals.
+
+# 3. 30-60-90 Day Milestones
+- Day 30: Complete mandatory compliance trainings (Information Security, Code of Conduct, Data Privacy) and deliver first scoped starter project.
+- Day 60: Complete mid-probation feedback review with direct manager and take independent ownership of recurring team workflows.
+- Day 90: Complete formal probation sign-off and establish quarterly performance objectives.

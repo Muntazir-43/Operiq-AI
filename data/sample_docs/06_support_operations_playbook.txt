@@ -1,0 +1,7 @@
+SYNTHETIC DEMONSTRATION DOCUMENT — SUPPORT TEAM PLAYBOOK (SUPPORT, MANAGER, ADMIN)
+
+# 1. Ticket Triage Service-Level Targets
+Support agents must acknowledge Urgent priority tickets within 30 minutes and High priority tickets within 2 business hours. Medium and Low priority tickets carry initial response targets of 1 business day and 2 business days respectively.
+
+# 2. Tier-2 Escalation Rules
+Escalate tickets to Engineering Tier-2 when an issue reproduces across 3 or more users or involves SSO login failures lasting longer than 15 minutes. Always attach error codes, user role, and reproduction steps before reassigning.
