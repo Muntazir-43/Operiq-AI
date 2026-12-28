@@ -4,29 +4,34 @@ Run from backend directory:
     python -m app.db.seed_sample_docs
 """
 
+import argparse
 import asyncio
 import logging
+import os
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-import pymupdf
-from docx import Document as DocxDocument
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import REPO_ROOT, Settings, get_settings
+from app.core.config import BACKEND_ROOT, Settings, get_settings
 from app.core.errors import ConflictError
 from app.core.logging import configure_logging
-from app.db.seed import assert_seeding_allowed
+from app.db.sample_policy_assets import SAMPLE_DOCS_DIR, ensure_binary_sample_docs
+from app.db.seed import assert_seeding_allowed, seed_demo_users
+from app.db.seed_sample_tickets import seed_demo_tickets
 from app.db.session import create_engine_and_sessionmaker
-from app.models.enums import UserRole
+from app.models.document import Document
+from app.models.enums import DocumentStatus, UserRole
 from app.models.user import User
 from app.rag.embedding_service import Embedder, FastEmbedService
+from app.rag.text_processor import compute_sha256
 from app.rag.vector_store import ChromaVectorStore, VectorStore
 from app.services.document_service import ingest_local_file
 
 logger = logging.getLogger(__name__)
-SAMPLE_DOCS_DIR = REPO_ROOT / "data" / "sample_docs"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,72 +72,12 @@ SAMPLE_DOC_SPECS: tuple[SampleDocSpec, ...] = (
         title="Support Operations & SLA Playbook (Synthetic Demo)",
         allowed_roles=[UserRole.SUPPORT_AGENT.value, UserRole.MANAGER.value, UserRole.ADMIN.value],
     ),
+    SampleDocSpec(
+        filename="07_security_access_guide.txt",
+        title="Security & Access Guide (Synthetic Demo)",
+        allowed_roles=[r.value for r in UserRole],
+    ),
 )
-
-
-def ensure_binary_sample_docs(sample_dir: Path = SAMPLE_DOCS_DIR) -> None:
-    """Create the synthetic demonstration PDF and DOCX policy files if missing."""
-    sample_dir.mkdir(parents=True, exist_ok=True)
-
-    pdf_path = sample_dir / "02_leave_policy.pdf"
-    if not pdf_path.exists():
-        pdf = pymupdf.open()
-        page1 = pdf.new_page()
-        page1.insert_text(
-            (54, 60),
-            "SYNTHETIC DEMONSTRATION DOCUMENT - NEXUS CORP LEAVE POLICY\n\n"
-            "1. Annual Leave Entitlement\n"
-            "Full-time employees are entitled to 20 paid annual leave days per calendar year,\n"
-            "accrued monthly at 1.67 days per month. Employees must submit annual leave\n"
-            "requests in the HR portal at least 10 business days in advance for trips\n"
-            "lasting 5 or more consecutive working days.\n\n"
-            "Up to 5 unused annual leave days may be carried over into Q1 of the following\n"
-            "calendar year. Any carried-over balance not used by March 31 expires.",
-            fontsize=11,
-        )
-        page2 = pdf.new_page()
-        page2.insert_text(
-            (54, 60),
-            "2. Casual Leave and Sick Leave\n"
-            "Employees receive 8 paid casual leave days per calendar year for personal errands\n"
-            "or short-notice absences. Casual leave may be taken up to 2 consecutive days at\n"
-            "a time and does not carry over to the next year.\n\n"
-            "Employees also receive 10 paid sick leave days annually. Absences exceeding\n"
-            "3 consecutive working days due to illness require a medical certificate uploaded\n"
-            "to HR within 48 hours of returning to work.",
-            fontsize=11,
-        )
-        pdf.save(str(pdf_path))
-        pdf.close()
-
-    docx_path = sample_dir / "03_reimbursement_policy.docx"
-    if not docx_path.exists():
-        doc = DocxDocument()
-        doc.add_heading("Nexus Corp Expense Reimbursement Policy (Synthetic Demo)", level=1)
-        doc.add_paragraph(
-            "SYNTHETIC DEMONSTRATION DOCUMENT — FOR NEXUS AI MVP TESTING ONLY. "
-            "Employees may claim reimbursement for pre-approved business expenses incurred "
-            "during official travel, client meetings, or approved equipment purchases."
-        )
-        doc.add_heading("Submission Procedure and Deadlines", level=2)
-        doc.add_paragraph(
-            "Submit itemized digital receipts through the Finance Expense Form within 15 business "
-            "days of the transaction date. Claims submitted after 30 calendar days require VP "
-            "Finance exception sign-off. Approved reimbursements are paid in the next monthly "
-            "payroll cycle."
-        )
-        doc.add_heading("Reimbursement Limits by Category", level=2)
-        table = doc.add_table(rows=4, cols=3)
-        rows = [
-            ("Category", "Maximum Limit", "Approval Required"),
-            ("Business Meals", "$65 per day", "Direct Manager"),
-            ("Domestic Hotel Lodging", "$220 per night", "Direct Manager"),
-            ("Home Office Ergonomics", "$500 one-time", "Manager + IT/HR"),
-        ]
-        for row_idx, row_vals in enumerate(rows):
-            for col_idx, val in enumerate(row_vals):
-                table.cell(row_idx, col_idx).text = val
-        doc.save(str(docx_path))
 
 
 async def seed_sample_documents(
@@ -146,6 +91,18 @@ async def seed_sample_documents(
     """Ingest all synthetic sample policy docs idempotently (skips duplicates by SHA-256)."""
     assert_seeding_allowed(settings)
     ensure_binary_sample_docs(sample_dir)
+    corpus_hashes = {}
+    for spec in SAMPLE_DOC_SPECS:
+        path = sample_dir / spec.filename
+        corpus_hashes[spec.filename] = compute_sha256(path.read_bytes())
+    current_rows = (
+        await session.scalars(select(Document).where(Document.original_filename.in_(corpus_hashes)))
+    ).all()
+    if any(row.content_hash != corpus_hashes[row.original_filename] for row in current_rows):
+        raise ConflictError(
+            "This workspace contains an earlier or different demo corpus. "
+            "Use --fresh-workspace with a new directory to keep all existing data."
+        )
     admin_user = (
         await session.execute(select(User).where(User.role == UserRole.ADMIN.value).limit(1))
     ).scalar_one_or_none()
@@ -153,9 +110,6 @@ async def seed_sample_documents(
     indexed_titles: list[str] = []
     for spec in SAMPLE_DOC_SPECS:
         file_path = sample_dir / spec.filename
-        if not file_path.exists():
-            logger.warning("Sample document missing: %s", file_path)
-            continue
         try:
             doc = await ingest_local_file(
                 db=session,
@@ -167,20 +121,59 @@ async def seed_sample_documents(
                 title=spec.title,
                 allowed_roles=spec.allowed_roles,
             )
-            indexed_titles.append(f"{doc.title} ({doc.status}, {doc.chunk_count} chunks)")
         except ConflictError:
-            indexed_titles.append(f"{spec.title} (already indexed)")
+            doc = (
+                await session.scalars(
+                    select(Document).where(Document.content_hash == corpus_hashes[spec.filename])
+                )
+            ).one()
+        if (
+            doc.status != DocumentStatus.INDEXED.value
+            or doc.chunk_count < 1
+            or await asyncio.to_thread(vector_store.count_by_document_id, doc.id) != doc.chunk_count
+        ):
+            raise ConflictError(
+                f"Demo index is incomplete for {spec.title}. Use a fresh demo workspace."
+            )
+        indexed_titles.append(f"{doc.title} ({doc.status}, {doc.chunk_count} chunks)")
     return indexed_titles
 
 
-async def _main() -> None:
-    settings = get_settings()
+def isolated_demo_settings(settings: Settings, workspace: Path) -> Settings:
+    """Reserve a new workspace without touching an existing database, uploads or vectors."""
+    assert_seeding_allowed(settings)
+    target = workspace.resolve()
+    target.mkdir(exist_ok=False)
+    return settings.model_copy(
+        update={
+            "database_url": f"sqlite+aiosqlite:///{(target / 'demo.db').as_posix()}",
+            "upload_dir": str(target / "documents"),
+            "chroma_persist_dir": str(target / "chroma"),
+        }
+    )
+
+
+def migrate_demo_workspace(settings: Settings) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=BACKEND_ROOT,
+        env={**os.environ, "DATABASE_URL": settings.database_url, "APP_ENV": settings.app_env},
+        check=True,
+    )
+
+
+async def _main(settings: Settings, *, fresh: bool) -> None:
     configure_logging(settings.log_level)
     engine, session_factory = create_engine_and_sessionmaker(settings.database_url)
-    embedder = FastEmbedService(model_name=settings.embedding_model)
+    embedder = FastEmbedService(
+        model_name=settings.embedding_model, cache_dir=settings.embedding_cache_dir_path
+    )
     vector_store = ChromaVectorStore(persist_dir=settings.chroma_dir_path)
     try:
         async with session_factory() as session:
+            if fresh:
+                await seed_demo_users(session, settings)
+                await seed_demo_tickets(session, settings)
             results = await seed_sample_documents(
                 session=session,
                 settings=settings,
@@ -193,5 +186,20 @@ async def _main() -> None:
         await engine.dispose()
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fresh-workspace", type=Path, help="Seed a new, unused directory")
+    args = parser.parse_args()
+    settings = get_settings()
+    assert_seeding_allowed(settings)
+    if args.fresh_workspace is not None:
+        try:
+            settings = isolated_demo_settings(settings, args.fresh_workspace)
+        except FileExistsError:
+            parser.error("--fresh-workspace must name a new directory")
+        migrate_demo_workspace(settings)
+    asyncio.run(_main(settings, fresh=args.fresh_workspace is not None))
+
+
 if __name__ == "__main__":
-    asyncio.run(_main())
+    main()

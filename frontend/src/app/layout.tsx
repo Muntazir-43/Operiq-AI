@@ -18,7 +18,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nexus AI — Internal Enterprise Assistant",
+  title: "Operiq AI — Enterprise Knowledge & Operations Copilot",
   description:
     "Permission-aware internal enterprise AI assistant for organizational knowledge and support operations.",
 };

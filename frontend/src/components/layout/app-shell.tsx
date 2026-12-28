@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             showCloseButton={false}
             className="w-[272px] p-0"
           >
-            <SheetTitle className="sr-only">Nexus AI Navigation</SheetTitle>
+            <SheetTitle className="sr-only">Operiq AI Navigation</SheetTitle>
             <AppSidebar
               collapsed={false}
               showCollapseToggle={false}
@@ -90,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Button>
               <BrandMark size="sm" />
               <span className="text-sm font-semibold tracking-tight text-foreground">
-                Nexus AI
+                Operiq AI
               </span>
             </div>
             <RoleBadge role={user.role} />

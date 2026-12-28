@@ -214,11 +214,11 @@ function SupportTicketsContent() {
       <PageHeader
         title="Support Tickets"
         description="Search, triage, update status and priority, and generate grounded AI summaries for authorized support tickets."
-        badge={
+        badge={tickets.some((ticket) => ticket.title.endsWith("[Synthetic Demo]")) && (
           <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
-            Synthetic Demo Dataset
+            Includes fictional tickets
           </span>
-        }
+        )}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -367,7 +367,7 @@ function SupportTicketsContent() {
                               description={
                                 hasFilters
                                   ? "Try adjusting your search query, status, or priority filters."
-                                  : "Create a new support ticket or seed the synthetic demonstration dataset to begin."
+                                  : "Create a new support ticket or load the fictional sample tickets."
                               }
                               action={
                                 hasFilters ? (

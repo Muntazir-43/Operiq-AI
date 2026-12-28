@@ -23,12 +23,12 @@ async def test_login_success_sets_httponly_cookie_and_hides_password_hash(
 
     resp = await client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@nexusai.dev", "password": "TestDemoPassword!2026"},
+        json={"email": "admin@operiq.example.com", "password": "TestDemoPassword!2026"},
         headers={"X-CSRF-Token": csrf},
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["user"]["email"] == "admin@nexusai.dev"
+    assert data["user"]["email"] == "admin@operiq.example.com"
     assert data["user"]["role"] == "admin"
     assert "password_hash" not in resp.text
     assert "knowledge-base" in data["user"]["allowed_modules"]
@@ -52,14 +52,14 @@ async def test_login_rejects_wrong_password_and_unknown_email(
 
     wrong_pw = await client.post(
         "/api/v1/auth/login",
-        json={"email": "employee@nexusai.dev", "password": "WrongPassword!"},
+        json={"email": "employee@operiq.example.com", "password": "WrongPassword!"},
         headers={"X-CSRF-Token": csrf},
     )
     assert wrong_pw.status_code == 401
 
     unknown = await client.post(
         "/api/v1/auth/login",
-        json={"email": "nobody@nexusai.dev", "password": "TestDemoPassword!2026"},
+        json={"email": "nobody@operiq.example.com", "password": "TestDemoPassword!2026"},
         headers={"X-CSRF-Token": csrf},
     )
     assert unknown.status_code == 401
@@ -70,11 +70,11 @@ async def test_auth_me_and_logout_lifecycle(client: AsyncClient, seeded_db: None
     unauth = await client.get("/api/v1/auth/me")
     assert unauth.status_code == 401
 
-    csrf = await login_client(client, email="employee@nexusai.dev")
+    csrf = await login_client(client, email="employee@operiq.example.com")
 
     me_resp = await client.get("/api/v1/auth/me")
     assert me_resp.status_code == 200
-    assert me_resp.json()["user"]["email"] == "employee@nexusai.dev"
+    assert me_resp.json()["user"]["email"] == "employee@operiq.example.com"
     assert me_resp.json()["user"]["role"] == "employee"
     assert me_resp.json()["user"]["allowed_modules"] == ["assistant", "settings"]
 
@@ -96,7 +96,7 @@ async def test_invalid_expired_and_wrong_claim_jwt_tokens_rejected(
     app_instance, test_settings: Settings, db_session: AsyncSession, seeded_db: None
 ) -> None:
     user = (
-        await db_session.execute(select(User).where(User.email == "employee@nexusai.dev"))
+        await db_session.execute(select(User).where(User.email == "employee@operiq.example.com"))
     ).scalar_one()
 
     expired_token = create_access_token(
@@ -145,12 +145,12 @@ async def test_inactive_user_cannot_authenticate_or_reuse_session(
     client: AsyncClient, db_session: AsyncSession, seeded_db: None
 ) -> None:
     # Login while active
-    await login_client(client, email="employee@nexusai.dev")
+    await login_client(client, email="employee@operiq.example.com")
     assert (await client.get("/api/v1/auth/me")).status_code == 200
 
     # Deactivate user in DB
     user = (
-        await db_session.execute(select(User).where(User.email == "employee@nexusai.dev"))
+        await db_session.execute(select(User).where(User.email == "employee@operiq.example.com"))
     ).scalar_one()
     user.is_active = False
     await db_session.commit()
@@ -163,7 +163,7 @@ async def test_inactive_user_cannot_authenticate_or_reuse_session(
     csrf = (await client.get("/api/v1/auth/csrf")).json()["csrf_token"]
     login_after = await client.post(
         "/api/v1/auth/login",
-        json={"email": "employee@nexusai.dev", "password": "TestDemoPassword!2026"},
+        json={"email": "employee@operiq.example.com", "password": "TestDemoPassword!2026"},
         headers={"X-CSRF-Token": csrf},
     )
     assert login_after.status_code == 403
@@ -176,7 +176,7 @@ async def test_csrf_rejection_on_missing_mismatch_and_bad_origin(
     # Login without CSRF cookie/header -> 403
     no_csrf_login = await client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@nexusai.dev", "password": "TestDemoPassword!2026"},
+        json={"email": "admin@operiq.example.com", "password": "TestDemoPassword!2026"},
     )
     assert no_csrf_login.status_code == 403
 
@@ -184,13 +184,13 @@ async def test_csrf_rejection_on_missing_mismatch_and_bad_origin(
     await client.get("/api/v1/auth/csrf")
     mismatch_login = await client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@nexusai.dev", "password": "TestDemoPassword!2026"},
+        json={"email": "admin@operiq.example.com", "password": "TestDemoPassword!2026"},
         headers={"X-CSRF-Token": "wrong-token"},
     )
     assert mismatch_login.status_code == 403
 
     # Authenticated state-changing route without CSRF or from evil origin -> 403
-    valid_csrf = await login_client(client, email="admin@nexusai.dev")
+    valid_csrf = await login_client(client, email="admin@operiq.example.com")
 
     no_hdr = await client.post("/api/v1/conversations", json={"title": "Blocked"})
     assert no_hdr.status_code == 403
@@ -232,7 +232,7 @@ async def test_login_rate_limiting_enforces_cooldown_with_retry_after(
         for _ in range(4):
             r = await ac.post(
                 "/api/v1/auth/login",
-                json={"email": "employee@nexusai.dev", "password": "WrongPassword!"},
+                json={"email": "employee@operiq.example.com", "password": "WrongPassword!"},
                 headers={"X-CSRF-Token": csrf},
             )
             assert r.status_code == 401
@@ -240,7 +240,7 @@ async def test_login_rate_limiting_enforces_cooldown_with_retry_after(
         # 5th failed attempt triggers cooldown (429 + Retry-After)
         fifth = await ac.post(
             "/api/v1/auth/login",
-            json={"email": "employee@nexusai.dev", "password": "WrongPassword!"},
+            json={"email": "employee@operiq.example.com", "password": "WrongPassword!"},
             headers={"X-CSRF-Token": csrf},
         )
         assert fifth.status_code == 429
@@ -250,7 +250,7 @@ async def test_login_rate_limiting_enforces_cooldown_with_retry_after(
         # Subsequent attempt with valid password is still blocked during cooldown
         blocked = await ac.post(
             "/api/v1/auth/login",
-            json={"email": "employee@nexusai.dev", "password": "TestDemoPassword!2026"},
+            json={"email": "employee@operiq.example.com", "password": "TestDemoPassword!2026"},
             headers={"X-CSRF-Token": csrf},
         )
         assert blocked.status_code == 429

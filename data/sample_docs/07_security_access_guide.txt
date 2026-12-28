@@ -1,0 +1,15 @@
+Operiq AI — Fictional demo security and access guide, revision 3.0
+Synthetic demonstration material. This is not a real security policy.
+
+# Phishing and device loss
+Report suspected phishing immediately using the email client's Report Phishing action. If credentials were entered, contact IT Security immediately and mention the time and affected account. Keep the original message for investigation and do not share it in general chat.
+
+Report a lost or stolen company device to IT Security within 2 hours of discovery. Include the asset tag if known, last known location and approximate discovery time. Use the emergency support number if the service desk is unavailable. IT Security decides whether to revoke sessions or remotely lock the device.
+
+# Access requests and MFA
+Request access through the service desk using the system name, business justification, owning team and required end date. The direct manager and system owner both approve elevated access. Temporary elevated access expires after 7 calendar days unless renewed through a new approved request.
+
+Register MFA during Day 1 onboarding. For a replacement phone, the helpdesk verifies identity before resetting MFA. Passwords, recovery codes and one-time codes must never be included in a ticket or chat.
+
+# Handling sensitive information
+Store restricted material only in the approved access-controlled workspace. Share links with named recipients who already need access. Do not transfer restricted material to personal email or cloud storage. Report accidental sharing immediately to IT Security and revoke the public link if able.

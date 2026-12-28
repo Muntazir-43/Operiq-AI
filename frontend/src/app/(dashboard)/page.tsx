@@ -25,11 +25,13 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ApiClientError,
   fetchConversationDetail,
+  fetchSystemStatus,
+  queryAgent,
   sendConversationMessage,
   startConversationWithMessage,
 } from "@/lib/api";
 import { ROLE_DEFINITIONS } from "@/lib/roles";
-import type { ChatMessage, Citation } from "@/types/domain";
+import type { AgentReply, ChatMessage, Citation } from "@/types/domain";
 
 const SUGGESTED_QUESTIONS = [
   {
@@ -50,6 +52,15 @@ const SUGGESTED_QUESTIONS = [
   },
 ];
 
+interface AgentSession {
+  id: string;
+  conversationId: string | null;
+  draft: string;
+  pending: string | null;
+  error: string | null;
+  turn: { question: string; reply: AgentReply; at: string } | null;
+}
+
 function AssistantWorkspaceContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -65,11 +76,14 @@ function AssistantWorkspaceContent() {
     error: string | null;
   } | null>(null);
 
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [pendingUserText, setPendingUserText] = useState<string | null>(null);
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [knowledgeDraft, setDraft] = useState("");
+  const [knowledgeSending, setSending] = useState(false);
+  const [knowledgePending, setPendingUserText] = useState<string | null>(null);
+  const [knowledgeError, setSendError] = useState<string | null>(null);
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [agentEnabled, setAgentEnabled] = useState(false);
+  const [agent, setAgent] = useState<AgentSession | null>(null);
+  const agentAbort = useRef<{ id: string; controller: AbortController } | null>(null);
 
   const sendingRef = useRef(false);
   const skipNextFetchRef = useRef<string | null>(null);
@@ -79,37 +93,69 @@ function AssistantWorkspaceContent() {
   const userRole = user?.role ?? "employee";
   const roleDef = ROLE_DEFINITIONS[userRole];
 
+  if (agent && agent.conversationId !== urlConvId) {
+    setAgent(null);
+    setSelectedCitation(null);
+  }
+  const activeAgent = agentEnabled && agent?.conversationId === urlConvId ? agent : null;
+  const sessionId = activeAgent?.id;
+  const turn = activeAgent?.turn;
+  const draft = activeAgent ? activeAgent.draft : knowledgeDraft;
+  const pendingUserText = activeAgent ? activeAgent.pending : knowledgePending;
+  const sendError = activeAgent ? activeAgent.error : knowledgeError;
+  const sending = Boolean(activeAgent?.pending) || knowledgeSending;
+
   const activeThread =
     urlConvId && loadedThread?.conversationId === urlConvId
       ? loadedThread
       : null;
-  const conversationTitle = activeThread?.title ?? null;
-  const messages = activeThread?.messages ?? [];
-  const threadError = activeThread?.error ?? null;
-  const loadingThread = Boolean(urlConvId && !activeThread);
+  const conversationTitle = activeAgent ? "Operiq AI Agent" : activeThread?.title ?? null;
+  const messages: ChatMessage[] = activeAgent
+    ? turn
+      ? [
+          { id: `${turn.at}-question`, role: "user", content: turn.question, created_at: turn.at },
+          {
+            id: `${turn.at}-answer`, role: "assistant", content: turn.reply.answer,
+            citations: turn.reply.citations, abstained: turn.reply.abstained, created_at: turn.at,
+          },
+        ]
+      : []
+    : activeThread?.messages ?? [];
+  const threadError = activeAgent ? null : activeThread?.error ?? null;
+  const loadingThread = Boolean(!activeAgent && urlConvId && !activeThread);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSystemStatus().then((status) => {
+      if (active) setAgentEnabled(status.agent_enabled === true);
+    }).catch(() => { /* Knowledge remains available if capability status is unreachable. */ });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => () => {
+    const active = agentAbort.current;
+    if (active && active.id === sessionId) active.controller.abort();
+  }, [sessionId]);
 
   // Sync URL ?c=<id> into shared sidebar highlight (URL is the single source of truth)
   useEffect(() => {
     setActiveConversationId(urlConvId);
   }, [urlConvId, setActiveConversationId]);
 
-  // Load persisted messages whenever URL ?c=<id> changes
+  // Recheck saved message access when opening a thread or returning to the tab.
   useEffect(() => {
     if (!urlConvId) {
       return;
     }
 
-    // Avoid redundant refetch right after creating a brand-new conversation locally
-    if (skipNextFetchRef.current === urlConvId) {
-      skipNextFetchRef.current = null;
-      return;
-    }
-
     let active = true;
+    let request = 0;
     async function loadThread(convId: string) {
+      const current = ++request;
       try {
         const detail = await fetchConversationDetail(convId);
-        if (!active) return;
+        if (!active || current !== request || sendingRef.current) return;
+        setSelectedCitation(null);
         setLoadedThread({
           conversationId: convId,
           title: detail.title,
@@ -118,7 +164,9 @@ function AssistantWorkspaceContent() {
         });
         setSendError(null);
       } catch (err) {
-        if (!active) return;
+        if (!active || current !== request || sendingRef.current) return;
+        setSelectedCitation(null);
+        setLoadedThread(null);
         if (err instanceof ApiClientError && err.status === 401) {
           toast.error("Your session expired. Please sign in again.");
           await refreshSession();
@@ -145,15 +193,29 @@ function AssistantWorkspaceContent() {
       }
     }
 
-    void loadThread(urlConvId);
+    const convId = urlConvId;
+    function refreshVisibleThread() {
+      if (document.visibilityState === "visible" && !sendingRef.current) {
+        void loadThread(convId);
+      }
+    }
+    if (skipNextFetchRef.current === urlConvId) {
+      skipNextFetchRef.current = null;
+    } else {
+      void loadThread(convId);
+    }
+    document.addEventListener("visibilitychange", refreshVisibleThread);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", refreshVisibleThread);
     };
   }, [urlConvId, refreshSession]);
 
   // Listen for sidebar New Chat button
   useEffect(() => {
     function handleNewChatEvent() {
+      setAgent(null);
+      setSelectedCitation(null);
       setLoadedThread(null);
       setDraft("");
       setSendError(null);
@@ -200,21 +262,18 @@ function AssistantWorkspaceContent() {
           : await startConversationWithMessage(cleaned);
 
         upsertConversation(response.conversation);
-        setLoadedThread((prev) => {
-          const prevMessages =
-            prev && prev.conversationId === response.conversation.id
-              ? prev.messages
-              : [];
-          return {
-            conversationId: response.conversation.id,
-            title: response.conversation.title,
-            messages: [
-              ...prevMessages,
-              response.user_message,
-              response.assistant_message,
-            ],
-            error: null,
-          };
+        setSelectedCitation(null);
+        // Previous replies may have been revoked since the last read.
+        const detail = currentId
+          ? await fetchConversationDetail(currentId).catch(() => null)
+          : null;
+        setLoadedThread({
+          conversationId: response.conversation.id,
+          title: response.conversation.title,
+          messages: detail?.messages ?? (currentId ? [] : [
+            response.user_message, response.assistant_message,
+          ]),
+          error: currentId && !detail ? "The message was saved. Reload to view the conversation." : null,
         });
         setDraft("");
         setPendingUserText(null);
@@ -255,16 +314,69 @@ function AssistantWorkspaceContent() {
     ]
   );
 
+  function switchMode(mode: "knowledge" | "agent") {
+    if (sending || (mode === "agent" && (!agentEnabled || activeAgent))) return;
+    setSelectedCitation(null);
+    setAgent(mode === "agent" ? {
+      id: crypto.randomUUID(), conversationId: urlConvId, draft: "", pending: null,
+      error: null, turn: null,
+    } : null);
+    textareaRef.current?.focus();
+  }
+
+  function updateDraft(text: string) {
+    if (activeAgent) setAgent({ ...activeAgent, draft: text, error: null });
+    else {
+      setDraft(text);
+      setSendError(null);
+    }
+  }
+
+  async function submitCurrentQuestion(rawText: string) {
+    if (!activeAgent) return submitQuestion(rawText);
+    const question = rawText.trim();
+    if (!question || question.length > 2000 || sending || agentAbort.current?.id === activeAgent.id) return;
+
+    const { id } = activeAgent;
+    const controller = new AbortController();
+    agentAbort.current = { id, controller };
+    setSelectedCitation(null);
+    setAgent({ ...activeAgent, pending: question, turn: null, error: null });
+
+    try {
+      const reply = await queryAgent(question, controller.signal);
+      const at = new Date().toISOString();
+      setAgent((current) => current?.id === id ? {
+        ...current, pending: null, draft: "", turn: { question, reply, at },
+      } : current);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof ApiClientError && err.status === 404) {
+        setAgentEnabled(false);
+        setAgent(null);
+        toast.error("Agent mode is unavailable. Knowledge mode is still available.");
+        return;
+      }
+      if (err instanceof ApiClientError && err.status === 401) await refreshSession();
+      setAgent((current) => current?.id === id ? {
+        ...current, pending: null, draft: question,
+        error: err instanceof ApiClientError ? err.message : "The agent request could not be completed.",
+      } : current);
+    } finally {
+      if (agentAbort.current?.controller === controller) agentAbort.current = null;
+    }
+  }
+
   function handleFormSubmit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    void submitQuestion(draft);
+    void submitCurrentQuestion(draft);
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       if (!sendingRef.current) {
-        void submitQuestion(draft);
+        void submitCurrentQuestion(draft);
       }
     }
   }
@@ -277,7 +389,7 @@ function AssistantWorkspaceContent() {
   }
 
   const showWelcome =
-    !urlConvId &&
+    !activeAgent && !urlConvId &&
     messages.length === 0 &&
     !pendingUserText &&
     !loadingThread;
@@ -305,11 +417,17 @@ function AssistantWorkspaceContent() {
           variant="outline"
           size="sm"
           disabled={sending}
-          onClick={handleStartFreshChat}
+          onClick={() => {
+            if (activeAgent) {
+              setSelectedCitation(null);
+              setAgent({ ...activeAgent, draft: "", turn: null, error: null });
+              textareaRef.current?.focus();
+            } else handleStartFreshChat();
+          }}
           className="shrink-0 gap-1.5"
         >
           <MessageSquarePlus className="size-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">New Conversation</span>
+          <span className="hidden sm:inline">{activeAgent ? "New Query" : "New Conversation"}</span>
           <span className="sm:hidden">New</span>
         </Button>
       </header>
@@ -317,6 +435,16 @@ function AssistantWorkspaceContent() {
       {/* Main Centered Assistant Canvas */}
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-between px-4 py-6 sm:px-6 sm:py-8">
         <div className="space-y-6">
+          {activeAgent && !pendingUserText && !turn && !sendError && (
+            <section aria-label="About agent mode" className="space-y-2 pt-2 sm:pt-6">
+              <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                Ask about sample policies and support tickets
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Agent is a limited pilot for fictional company data. Include the topic or ticket key in each question.
+              </p>
+            </section>
+          )}
           {loadingThread && <ChatSkeleton />}
 
           {!loadingThread && threadError && (
@@ -338,7 +466,7 @@ function AssistantWorkspaceContent() {
                       Grounded Organizational Knowledge
                     </p>
                     <h2 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                      Ask Nexus AI about company knowledge
+                      Ask Operiq AI about company knowledge
                     </h2>
                   </div>
                 </div>
@@ -394,6 +522,7 @@ function AssistantWorkspaceContent() {
                   key={msg.id}
                   message={msg}
                   onSelectCitation={setSelectedCitation}
+                  ticketReferences={user?.allowed_modules.includes("tickets") ? turn?.reply.ticket_references : undefined}
                 />
               ))}
 
@@ -414,11 +543,13 @@ function AssistantWorkspaceContent() {
                       />
                       <div className="space-y-0.5">
                         <p className="text-foreground">
-                          Searching authorized documents and generating a grounded answer...
+                          {activeAgent
+                            ? "Checking authorized sources…"
+                            : "Searching authorized documents and generating a grounded answer..."}
                         </p>
-                        <p className="text-xs text-muted-foreground">
+                        {!activeAgent && <p className="text-xs text-muted-foreground">
                           The very first query after a fresh install may take a minute while the local embedding model initializes.
-                        </p>
+                        </p>}
                       </div>
                     </div>
                   </div>
@@ -433,7 +564,7 @@ function AssistantWorkspaceContent() {
             <ErrorState
               title="Could not generate response"
               message={sendError}
-              onRetry={() => void submitQuestion(draft)}
+              onRetry={() => void submitCurrentQuestion(draft)}
             />
           )}
         </div>
@@ -448,22 +579,36 @@ function AssistantWorkspaceContent() {
               ref={textareaRef}
               value={draft}
               disabled={sending}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (sendError) setSendError(null);
-              }}
+              onChange={(e) => updateDraft(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={3}
-              aria-label="Ask Nexus AI a question"
+              maxLength={activeAgent ? 2000 : undefined}
+              aria-label="Ask Operiq AI a question"
               placeholder={
-                messages.length > 0
+                activeAgent
+                  ? "Ask about a sample policy or include a ticket key…"
+                  : messages.length > 0
                   ? "Ask a follow-up question..."
                   : "Ask a question about company policies, leave, reimbursements, or onboarding..."
               }
               className="min-h-[80px] resize-none border-0 bg-transparent px-4 pt-3.5 pb-2 text-sm shadow-none focus-visible:ring-0 disabled:opacity-60"
             />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 px-3 py-2">
-              <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                {agentEnabled && (
+                  <div role="group" aria-label="Assistant mode" className="flex gap-1">
+                    <Button type="button" size="sm" className="h-7 px-2 text-xs"
+                      variant={activeAgent ? "ghost" : "outline"} aria-pressed={!activeAgent}
+                      disabled={sending} onClick={() => switchMode("knowledge")}>
+                      Knowledge
+                    </Button>
+                    <Button type="button" size="sm" className="h-7 px-2 text-xs"
+                      variant={activeAgent ? "outline" : "ghost"} aria-pressed={Boolean(activeAgent)}
+                      disabled={sending} onClick={() => switchMode("agent")}>
+                      Agent
+                    </Button>
+                  </div>
+                )}
                 <span>Press Enter to send · Shift+Enter for new line</span>
                 {draft.length > 0 && (
                   <span className="font-mono">{draft.length} chars</span>
@@ -477,8 +622,7 @@ function AssistantWorkspaceContent() {
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      setDraft("");
-                      setSendError(null);
+                      updateDraft("");
                       textareaRef.current?.focus();
                     }}
                     className="text-muted-foreground"
@@ -509,8 +653,9 @@ function AssistantWorkspaceContent() {
             </div>
           </div>
           <p className="mt-2 text-center text-[11px] text-muted-foreground">
-            Nexus AI answers strictly from authorized organizational documents and
-            abstains when evidence is insufficient.
+            {activeAgent
+              ? "Fictional data only. Agent replies aren’t saved."
+              : "Operiq AI answers strictly from authorized organizational documents and abstains when evidence is insufficient."}
           </p>
         </form>
       </div>

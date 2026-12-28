@@ -1,5 +1,7 @@
 """Database relationship, constraint, idempotent seeding, and Alembic migration tests."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -24,7 +26,7 @@ async def test_foreign_key_cascades_and_set_null_relationships(
     db_session: AsyncSession,
 ) -> None:
     user = User(
-        email="owner@nexusai.dev",
+        email="owner@operiq.example.com",
         full_name="Owner User",
         password_hash=hash_password("StrongPass!123"),
         role=UserRole.ADMIN.value,
@@ -95,7 +97,7 @@ async def test_check_constraints_reject_invalid_role_and_status(
     db_session: AsyncSession,
 ) -> None:
     bad_user = User(
-        email="badrole@nexusai.dev",
+        email="badrole@operiq.example.com",
         full_name="Invalid Role",
         password_hash=hash_password("StrongPass!123"),
         role="super_root",
@@ -140,7 +142,28 @@ def test_alembic_upgrade_downgrade_roundtrip(
     try:
         cfg = Config(str(BACKEND_ROOT / "alembic.ini"))
         cfg.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+        command.upgrade(cfg, "d523b91ea8b9")
+        with closing(sqlite3.connect(db_path)) as conn, conn:
+            now = "2026-01-01 00:00:00"
+            conn.execute(
+                "INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("legacy-owner", "legacy@example.test", "Legacy User", "unused", "employee",
+                 1, now, now),
+            )
+            conn.execute(
+                "INSERT INTO conversations VALUES (?, ?, ?, ?, ?)",
+                ("legacy-conversation", "legacy-owner", "Legacy conversation", now, now),
+            )
+            conn.execute(
+                "INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("legacy-message", "legacy-conversation", "assistant", "Existing answer",
+                 '[{"document_id":"legacy-document"}]', 0, now),
+            )
         command.upgrade(cfg, "head")
+        with closing(sqlite3.connect(db_path)) as conn:
+            assert conn.execute(
+                "SELECT content, citations_json, source_document_ids FROM messages"
+            ).fetchone() == ("Existing answer", '[{"document_id":"legacy-document"}]', None)
         command.downgrade(cfg, "base")
         command.upgrade(cfg, "head")
         assert db_path.exists()

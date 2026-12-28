@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from sqlalchemy import func, select
@@ -13,8 +14,11 @@ from app.models.conversation import Conversation, Message
 from app.models.enums import MessageRole, UserRole
 from app.models.user import User
 from app.rag.pipeline import RAGAnswer, RAGPipeline
+from app.schemas.conversation import MessageRead
+from app.services.document_access import accessible_document_ids, check_prompt_documents
 
 DEFAULT_CONVERSATION_TITLE = "New Conversation"
+HIDDEN_MESSAGE = "This message is unavailable because its source access cannot be verified."
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +53,54 @@ def _serialize_citations(rag_answer: RAGAnswer) -> list[dict[str, Any]] | None:
             "snippet": c.snippet,
         }
         for c in rag_answer.citations
+    ]
+
+
+def _message_sources(message: Message) -> set[str] | None:
+    sources = message.source_document_ids
+    if not isinstance(sources, list) or not all(isinstance(item, str) and item for item in sources):
+        return None
+    # A contradictory stored citation is also incomplete provenance.
+    ids = set(sources)
+    if any(
+        not isinstance(citation, dict) or citation.get("document_id") not in sources
+        for citation in message.citations_json or []
+    ):
+        return None
+    return ids
+
+
+async def _message_access(
+    db: AsyncSession, user_id: str, messages: list[Message]
+) -> list[tuple[Message, set[str] | None]]:
+    provenance = [(message, _message_sources(message)) for message in messages]
+    allowed = await accessible_document_ids(
+        db, user_id, {source for _, sources in provenance for source in sources or ()}
+    )
+    return [
+        (message, sources if sources is not None and sources <= allowed else None)
+        for message, sources in provenance
+    ]
+
+
+async def read_visible_messages(
+    db: AsyncSession, user_id: str, messages: list[Message]
+) -> list[MessageRead]:
+    """Redact unavailable messages in the response without modifying stored data."""
+    return [
+        MessageRead(
+            id=message.id,
+            role=message.role,
+            content=HIDDEN_MESSAGE,
+            abstained=True,
+            created_at=message.created_at,
+        )
+        if sources is None and not (
+            index == 0 and message.role == MessageRole.USER.value
+            and message.source_document_ids is None
+        )
+        else MessageRead.model_validate(message)
+        for index, (message, sources) in enumerate(await _message_access(db, user_id, messages))
     ]
 
 
@@ -149,6 +201,7 @@ async def start_conversation_with_message(
     rag_answer = await pipeline.answer_question(
         question=cleaned,
         user_role=user_role,
+        authorize=partial(check_prompt_documents, db, user_id),
     )
 
     now = datetime.now(UTC)
@@ -166,6 +219,7 @@ async def start_conversation_with_message(
         role=MessageRole.USER.value,
         content=cleaned,
         citations_json=None,
+        source_document_ids=[],
         abstained=False,
         created_at=now,
     )
@@ -174,6 +228,7 @@ async def start_conversation_with_message(
         role=MessageRole.ASSISTANT.value,
         content=rag_answer.answer,
         citations_json=_serialize_citations(rag_answer),
+        source_document_ids=sorted(rag_answer.source_document_ids),
         abstained=rag_answer.abstained,
         created_at=now + timedelta(milliseconds=1),
     )
@@ -211,7 +266,15 @@ async def send_conversation_message(
     user_id = user.id
     user_role = UserRole(user.role)
     conversation = await get_user_conversation(db, user, conversation_id)
-    prior_history = [(msg.role, msg.content) for msg in conversation.messages[-6:]]
+    prior_history: list[tuple[str, str]] = []
+    history_sources: set[str] = set()
+    visible = await _message_access(db, user_id, conversation.messages[-6:])
+    for msg, sources in reversed(visible):
+        if sources is None:
+            break
+        prior_history.append((msg.role, msg.content))
+        history_sources.update(sources)
+    prior_history.reverse()
     was_empty = len(conversation.messages) == 0
     # Release read transaction before awaiting external LLM/RAG network call
     await db.rollback()
@@ -220,6 +283,8 @@ async def send_conversation_message(
         question=cleaned,
         user_role=user_role,
         history=prior_history if prior_history else None,
+        history_document_ids=frozenset(history_sources),
+        authorize=partial(check_prompt_documents, db, user_id),
     )
 
     stmt = select(Conversation).where(
@@ -235,6 +300,7 @@ async def send_conversation_message(
         role=MessageRole.USER.value,
         content=cleaned,
         citations_json=None,
+        source_document_ids=sorted(history_sources),
         abstained=False,
         created_at=now,
     )
@@ -243,6 +309,7 @@ async def send_conversation_message(
         role=MessageRole.ASSISTANT.value,
         content=rag_answer.answer,
         citations_json=_serialize_citations(rag_answer),
+        source_document_ids=sorted(rag_answer.source_document_ids),
         abstained=rag_answer.abstained,
         created_at=now + timedelta(milliseconds=1),
     )

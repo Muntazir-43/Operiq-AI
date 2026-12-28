@@ -156,14 +156,14 @@ export function AppSidebar({
               setActiveConversationId(null);
               onNavigate?.();
             }}
-            aria-label={collapsed ? "Nexus AI Home" : undefined}
+            aria-label={collapsed ? "Operiq AI Home" : undefined}
             className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <BrandMark size="md" />
             {!collapsed && (
               <div className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-semibold tracking-tight text-foreground">
-                  Nexus AI
+                  Operiq AI
                 </span>
                 <span className="block truncate font-mono text-[10px] text-muted-foreground">
                   Enterprise Assistant

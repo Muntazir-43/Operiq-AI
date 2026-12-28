@@ -40,7 +40,7 @@ async def test_ticket_crud_search_filter_pagination_and_validation(
         transport=ASGITransport(app=app_instance),
         base_url="http://localhost:3000",
     ) as ac:
-        csrf = await login_client(ac, email="support@nexusai.dev")
+        csrf = await login_client(ac, email="support@operiq.example.com")
 
         # Validation rejects invalid payloads (short title, invalid enum, extra field)
         bad_title = await ac.post(
@@ -204,10 +204,10 @@ async def test_ticket_assignment_authorization_and_rbac_matrix(
 ) -> None:
     users = list((await db_session.execute(select(User))).scalars().all())
     by_email = {u.email: u for u in users}
-    employee_id = by_email["employee@nexusai.dev"].id
-    support_id = by_email["support@nexusai.dev"].id
-    manager_id = by_email["manager@nexusai.dev"].id
-    admin_id = by_email["admin@nexusai.dev"].id
+    employee_id = by_email["employee@operiq.example.com"].id
+    support_id = by_email["support@operiq.example.com"].id
+    manager_id = by_email["manager@operiq.example.com"].id
+    admin_id = by_email["admin@operiq.example.com"].id
 
     async with (
         AsyncClient(
@@ -227,10 +227,10 @@ async def test_ticket_assignment_authorization_and_rbac_matrix(
             base_url="http://localhost:3000",
         ) as adm_client,
     ):
-        emp_csrf = await login_client(emp_client, email="employee@nexusai.dev")
-        sup_csrf = await login_client(sup_client, email="support@nexusai.dev")
-        mgr_csrf = await login_client(mgr_client, email="manager@nexusai.dev")
-        adm_csrf = await login_client(adm_client, email="admin@nexusai.dev")
+        emp_csrf = await login_client(emp_client, email="employee@operiq.example.com")
+        sup_csrf = await login_client(sup_client, email="support@operiq.example.com")
+        mgr_csrf = await login_client(mgr_client, email="manager@operiq.example.com")
+        adm_csrf = await login_client(adm_client, email="admin@operiq.example.com")
 
         # Manager creates an unassigned ticket
         created = await mgr_client.post(
@@ -368,7 +368,7 @@ async def test_ticket_ai_summarize_and_ask_persist_and_defend_delimiters(
         transport=ASGITransport(app=app_instance),
         base_url="http://localhost:3000",
     ) as ac:
-        csrf = await login_client(ac, email="support@nexusai.dev")
+        csrf = await login_client(ac, email="support@operiq.example.com")
 
         created = await ac.post(
             "/api/v1/tickets",
@@ -424,7 +424,7 @@ async def test_overview_metrics_empty_live_totals_and_date_filter(
         transport=ASGITransport(app=app_instance),
         base_url="http://localhost:3000",
     ) as ac:
-        csrf = await login_client(ac, email="manager@nexusai.dev")
+        csrf = await login_client(ac, email="manager@operiq.example.com")
 
         # 1. Empty database returns valid zeroed metrics & empty collections
         empty_resp = await ac.get("/api/v1/overview/metrics")

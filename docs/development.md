@@ -1,6 +1,6 @@
-# Nexus AI — Development & Setup Guide
+# Operiq AI — Development & Setup Guide
 
-This guide covers local environment setup, configuration, migrations, embedding model warmup, demo seeding, testing, and troubleshooting for Nexus AI.
+This guide covers local environment setup, configuration, migrations, embedding warmup, sample data, testing, and troubleshooting for Operiq AI.
 
 ---
 
@@ -16,7 +16,7 @@ This guide covers local environment setup, configuration, migrations, embedding 
 ## 2. Repository Structure
 
 ```text
-nexus-ai/
+repository/
 ├── backend/
 │   ├── alembic/                 # Alembic migration environment & versions
 │   ├── app/
@@ -43,7 +43,7 @@ nexus-ai/
 │   ├── documents/               # Uploaded files (gitignored except .gitkeep)
 │   ├── chroma_db/               # Persistent ChromaDB vector store (gitignored except .gitkeep)
 │   ├── model_cache/             # Persistent FastEmbed ONNX cache (gitignored except .gitkeep)
-│   └── sample_docs/             # Synthetic demo policy documents
+│   └── sample_docs/             # Fictional company policies
 ├── docs/
 │   ├── architecture.md
 │   ├── api.md
@@ -67,12 +67,12 @@ Copy-Item .env.example .env
 
 | Variable | Default (`config.py` / `.env.example`) | Purpose |
 | :--- | :--- | :--- |
-| `APP_ENV` | `development` | One of `development`, `test`, `production`. Demo seeders fail closed outside `development`/`test`. |
+| `APP_ENV` | `development` | One of `development`, `test`, `production`. Sample seeders fail closed outside `development`/`test`. |
 | `JWT_SECRET_KEY` | dev placeholder | HS256 signing key. **Must be >=32 random characters in `production`** (startup refuses `dev-only-*` and `change-me-*`). |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Session JWT TTL (`5..1440` min). |
 | `COOKIE_SECURE` | `false` | Automatically forced `true` when `APP_ENV=production`. |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated trusted origin allow-list for CORS and CSRF Origin validation. |
-| `DEMO_SEED_PASSWORD` | `NexusDemo!2026` | Development-only password used by `app.db.seed`. Never use in production. |
+| `DEMO_SEED_PASSWORD` | Empty | Choose a new local-only password (12–128 characters) before creating or updating sample accounts. |
 | `DATABASE_URL` | `sqlite+aiosqlite:///.../data/nexus.db` | Async SQLite connection string. |
 | `UPLOAD_DIR` | `../data/documents` | Directory for validated randomized document uploads. |
 | `CHROMA_PERSIST_DIR` | `../data/chroma_db` | Persistent ChromaDB storage directory. |
@@ -98,6 +98,8 @@ Copy-Item .env.example .env
 
 Create an isolated Python 3.12 virtual environment inside `backend/.venv` and install pinned dependencies (ONNX Runtime via FastEmbed — no PyTorch required):
 
+The pinned requirements include the LangChain runtime and OpenAI-compatible adapter. The [Agent pilot guide](agent.md) describes the disabled-by-default feature, its fictional data scope, and a live Gemini smoke test.
+
 ```powershell
 cd backend
 python -m venv .venv
@@ -109,12 +111,14 @@ python -m venv .venv
 
 ### SQLite & Alembic Migrations
 
-Apply the schema to `data/nexus.db`:
+Apply the schema to the configured SQLite database before sending traffic to the backend:
 
 ```powershell
 cd backend
 .\.venv\Scripts\alembic.exe upgrade head
 ```
+
+`/health/ready` reports SQLite as `error` and returns `503` when a required table or column is missing. The readiness probe reads the schema through the mapped tables. Run Alembic separately to create or update it. `/health/live` remains a process check.
 
 Check current revision:
 
@@ -126,13 +130,13 @@ Check current revision:
 
 ## 5. Embedding Model Cache & Recommended Warmup
 
-Nexus AI uses **FastEmbed (`BAAI/bge-small-en-v1.5`, ~64 MB ONNX weights)** cached persistently inside `data/model_cache/`.
+Operiq AI uses **FastEmbed (`BAAI/bge-small-en-v1.5`, ~64 MB ONNX weights)** cached persistently inside `data/model_cache/`.
 
 On a brand-new installation, the model files must be downloaded from HuggingFace once. To avoid waiting 1–2 minutes on the very first AI chat request, run the warmup command before starting the backend:
 
 ```powershell
 cd backend
-.\.venv\python.exe -m app.rag.warmup
+.\.venv\Scripts\python.exe -m app.rag.warmup
 ```
 
 Expected output once cached:
@@ -145,24 +149,59 @@ If you skip warmup, the first AI request still works automatically (`frontend/ne
 
 ---
 
-## 6. Seeding Development Demo Data
+## 6. Seeding Local Sample Data
 
 All three seeders are **idempotent** (safe to re-run without creating duplicates or overwriting existing records) and **fail closed** unless `APP_ENV` is explicitly `development` or `test`.
 
 Run from `backend/`:
 
 ```powershell
-# 1. Seed 4 development demo user accounts (password from DEMO_SEED_PASSWORD)
-.\.venv\python.exe -m app.db.seed
+# 1. Seed 4 local test accounts (password from DEMO_SEED_PASSWORD)
+.\.venv\Scripts\python.exe -m app.db.seed
 
-# 2. Generate & index 6 synthetic demonstration company policy docs into SQLite + ChromaDB
-.\.venv\python.exe -m app.db.seed_sample_docs
+# 2. Generate and index 7 fictional company policies into SQLite and ChromaDB
+.\.venv\Scripts\python.exe -m app.db.seed_sample_docs
 
-# 3. Seed 10 synthetic demonstration support tickets (NX-101 through NX-110) into SQLite
-.\.venv\python.exe -m app.db.seed_sample_tickets
+# 3. Seed 10 fictional support tickets (NX-101 through NX-110) into SQLite
+.\.venv\Scripts\python.exe -m app.db.seed_sample_tickets
 ```
 
-> **Development-only warning:** Demo accounts and synthetic datasets exist exclusively for local development and evaluation. Never run seeders or reuse `DEMO_SEED_PASSWORD` in production.
+> **Development only:** Local test accounts and fictional records are for development and evaluation. Never run seeders or reuse `DEMO_SEED_PASSWORD` in production.
+
+For a workspace with an older policy corpus, use the [isolated reseed workflow](evaluation.md#safe-reseed-and-reindex). The document seeder refuses to mix revisions with the same sample filenames.
+
+### Upgrade existing sample accounts
+
+Stop the local backend and back up the SQLite database. If it uses WAL mode, use
+SQLite's backup facility or keep the database and its sidecars together. Confirm
+that `DATABASE_URL` points at the intended local database. Set a new, different
+`DEMO_SEED_PASSWORD` in the local environment.
+
+Run this read-only preview from `backend/`:
+
+```sh
+python -m app.db.seed --upgrade-sample-accounts
+```
+
+After reviewing the database path and the exact renames, run:
+
+```sh
+python -m app.db.seed --upgrade-sample-accounts --apply
+```
+
+Type `UPDATE SAMPLE ACCOUNTS` at the prompt, then enter the old shared sample password
+at the hidden prompt. The update checks the expected sample addresses, names, roles,
+and existing password hashes. A collision or mismatched identity stops the operation.
+The update changes the email and password in place. User IDs, conversations, ticket
+assignments, and uploads keep their existing links. Previously issued sessions
+continue to expire on their usual schedule. After signing out, sign in with the
+new address and password. An existing local database can continue using its old
+logins until you choose to apply the update.
+
+The revised manager policy uses an Operiq-branded fictional bridge code. Existing
+indexed copies retain their original policy text and remain eligible for the same
+Agent roles. Use a new isolated sample workspace to try the revised fixture while
+keeping those existing indexes and conversations.
 
 ---
 
@@ -172,15 +211,17 @@ Install frontend dependencies:
 
 ```powershell
 cd frontend
-npm install
+npm ci
 ```
+
+`npm ci` installs from the committed lockfile, including the development dependencies needed to compile the frontend. A fresh install requires registry access or a populated npm cache. The production build also needs access to Google Fonts to fetch Inter and JetBrains Mono.
 
 Start backend and frontend in separate terminals:
 
 ```powershell
 # Terminal 1 — FastAPI backend (http://127.0.0.1:8000)
 cd backend
-.\.venv\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # Terminal 2 — Next.js development server (http://127.0.0.1:3000)
 cd frontend
@@ -231,6 +272,6 @@ npm run build
 | **LLM returns `404` model not found** | Selected `LLM_MODEL` is deprecated or unavailable for your API key (e.g., `gemini-2.5-flash` on newer Google AI Studio keys). | Update `LLM_MODEL` in `.env` to a currently available model (e.g., `gemini-3.5-flash-lite`) and restart Uvicorn. |
 | **Slow first AI query** | `data/model_cache/` is empty and FastEmbed is downloading ONNX weights from HuggingFace. | Run `python -m app.rag.warmup` once from `backend/` before starting Uvicorn. |
 | **`403 Invalid or missing CSRF token`** | Direct API tool (`curl`/Postman) called a `POST`/`PATCH`/`DELETE` route without CSRF cookie + header, or `Origin` is outside `CORS_ORIGINS`. | First call `GET /api/v1/auth/csrf`, send the `nexus_csrf_token` cookie and matching `X-CSRF-Token` header, and use an origin listed in `CORS_ORIGINS`. |
-| **`Refusing to run demo seeder`** | `APP_ENV` is set to `production` or an unsupported value. | Demo seeders intentionally fail closed outside `development` and `test`. |
+| **`Refusing to run demo seeder`** | `APP_ENV` is set to `production` or an unsupported value. | Sample seeders fail closed outside `development` and `test`. |
 | **`JWT_SECRET_KEY must be set...` on startup** | `APP_ENV=production` is active with a short or placeholder secret. | Generate a 32+ character secret (`python -c "import secrets; print(secrets.token_urlsafe(48))"`) and set `JWT_SECRET_KEY`. |
-| **ChromaDB or SQLite reset during development** | Want a clean local database and vector index. | Stop Uvicorn, delete `data/nexus.db*` and contents of `data/chroma_db/` and `data/documents/` (keep `.gitkeep`), then re-run `alembic upgrade head` and the seed scripts. |
+| **Need a clean local database and index** | Trying a different version of the fictional corpus or recovering from an incomplete seed. | Use the [isolated reseed workflow](evaluation.md#safe-reseed-and-reindex) with a new directory. Keep the existing database, uploads, and vectors. |

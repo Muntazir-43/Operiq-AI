@@ -1,4 +1,4 @@
-"""Provider-agnostic OpenAI-compatible async LLM client (configured for Groq via .env)."""
+"""Provider-agnostic OpenAI-compatible async LLM client."""
 
 import logging
 from typing import Protocol

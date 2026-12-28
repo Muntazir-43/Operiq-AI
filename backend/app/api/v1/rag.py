@@ -1,10 +1,13 @@
 """Role-filtered grounded RAG query endpoint (derives role strictly from session)."""
 
+from functools import partial
+
 from fastapi import APIRouter
 
-from app.api.deps import CsrfProtected, CurrentUser, RagPipelineDep
+from app.api.deps import CsrfProtected, CurrentUser, DbSession, RagPipelineDep
 from app.models.enums import UserRole
 from app.schemas.rag import CitationRead, RagQueryRequest, RagQueryResponse
+from app.services.document_access import check_prompt_documents
 
 router = APIRouter(prefix="/rag", tags=["rag"])
 
@@ -19,12 +22,16 @@ async def query_knowledge_base(
     payload: RagQueryRequest,
     current_user: CurrentUser,
     pipeline: RagPipelineDep,
+    db: DbSession,
 ) -> RagQueryResponse:
     """Run permission-filtered dense retrieval and grounded generation for current_user."""
     authoritative_role = UserRole(current_user.role)
+    user_id = current_user.id
+    await db.rollback()
     result = await pipeline.answer_question(
         question=payload.question,
         user_role=authoritative_role,
+        authorize=partial(check_prompt_documents, db, user_id),
     )
     return RagQueryResponse(
         answer=result.answer,

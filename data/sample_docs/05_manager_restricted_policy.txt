@@ -1,10 +1,11 @@
-SYNTHETIC DEMONSTRATION DOCUMENT — RESTRICTED MANAGER & ADMINISTRATOR POLICY
+Operiq AI — Fictional demo manager policy, revision 3.0
+Synthetic demonstration material. Access in this demo is limited to managers and administrators.
 
-# 1. Confidential Manager Compensation Bands
-Annual discretionary performance bonuses for department leads range from 12% to 18% of base salary, calibrated during Q4 Executive Calibration Reviews. Out-of-cycle retention grants exceeding $15,000 require Chief People Officer and CFO co-approval.
+# Confidential manager compensation bands
+Annual discretionary performance bonuses for department leads range from 12% to 18% of base salary. The bands are calibrated in the Q4 Executive Calibration Review. Out-of-cycle retention grants exceeding $15,000 need approval from both the Chief People Officer and CFO. Managers record approvals in the restricted HR system.
 
-# 2. Formal Escalation and Performance Improvement Plans
-Managers initiating a 60-day Performance Improvement Plan (PIP) must submit draft measurable milestones to HR Legal at least 5 business days before notifying the employee. All PIP documentation is strictly restricted to Managers, HR Directors, and System Administrators.
+# Performance improvement plans
+For a 60-day performance improvement plan, send measurable draft milestones to HR Legal at least 5 business days before notifying the employee. HR Legal reviews dates and evidence. Retain approved documents in the restricted HR system and keep personal details out of support tickets.
 
-# 3. Executive Incident Escalation Protocol
-Severity-1 customer or security incidents affecting more than 50 accounts must be escalated to the VP of Engineering within 30 minutes using the internal bridge code NEXUS-EXEC-904.
+# Executive incident escalation
+Severity-1 customer or security incidents affecting more than 50 accounts must be escalated to the VP of Engineering within 30 minutes using the synthetic bridge code OPERIQ-EXEC-904. The incident lead records start time, impact estimate, owner, and next update in the restricted incident log. A public support note can state that the incident is escalated without publishing the bridge code.

@@ -29,7 +29,7 @@ def main() -> None:
         model_name=settings.embedding_model,
         cache_dir=cache_dir,
     )
-    vec = embedder.embed_query("Nexus AI embedding model warmup check")
+    vec = embedder.embed_query("Operiq AI embedding model warmup check")
     elapsed = time.perf_counter() - start
     logger.info(
         "Embedding model ready (dim=%d, elapsed=%.2fs, cache=%s).",

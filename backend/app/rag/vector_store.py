@@ -25,6 +25,15 @@ class RetrievedChunk:
     content: str
     raw_excerpt: str
     similarity: float
+    content_hash: str | None = None
+
+    def evidence_text(self, max_chars: int) -> str:
+        """Recover the indexed passage without its search breadcrumb or preview truncation."""
+        header = f"Document: {self.document_title} | Location: {self.page_or_section}\n\n"
+        passage = (
+            self.content[len(header):] if self.content.startswith(header) else self.raw_excerpt
+        )
+        return passage[:max_chars]
 
 
 class VectorStore(Protocol):
@@ -157,6 +166,7 @@ class ChromaVectorStore:
                     content=str(doc_text or ""),
                     raw_excerpt=str(meta.get("raw_excerpt") or doc_text or ""),
                     similarity=similarity,
+                    content_hash=str(meta.get("content_hash") or "") or None,
                 )
             )
         return retrieved

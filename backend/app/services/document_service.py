@@ -4,10 +4,13 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import UploadFile, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -22,6 +25,20 @@ from app.rag.text_processor import compute_sha256
 from app.rag.vector_store import VectorStore
 
 logger = logging.getLogger(__name__)
+
+
+async def _finish_storage_write[**Params, Result](
+    write: Callable[Params, Result],
+    *args: Params.args,
+    **kwargs: Params.kwargs,
+) -> Result:
+    """Wait for the storage mutation to stop before releasing the lifecycle claim."""
+    task = asyncio.create_task(asyncio.to_thread(write, *args, **kwargs))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.gather(task, return_exceptions=True)
+        raise
 
 
 def parse_and_validate_allowed_roles(raw_roles: str | list[str] | None) -> list[str]:
@@ -115,8 +132,6 @@ async def ingest_document_bytes(
     settings.upload_dir_path.mkdir(parents=True, exist_ok=True)
     stored_filename = f"{uuid.uuid4().hex}.{doc_type.value}"
     storage_path = _safe_storage_path(settings.upload_dir_path, stored_filename)
-    await asyncio.to_thread(storage_path.write_bytes, file_bytes)
-
     document = Document(
         title=clean_title[:255],
         original_filename=safe_orig_name,
@@ -131,10 +146,22 @@ async def ingest_document_bytes(
         uploaded_by_id=uploaded_by.id if uploaded_by else None,
     )
     db.add(document)
-    await db.commit()
-    await db.refresh(document)
-
     try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        duplicate = await db.scalar(
+            select(Document.title).where(Document.content_hash == content_hash)
+        )
+        if duplicate is not None:
+            raise ConflictError(
+                f"Duplicate document detected: '{duplicate}' has identical content."
+            ) from None
+        raise
+
+    document_id = document.id
+    try:
+        await _finish_storage_write(storage_path.write_bytes, file_bytes)
         chunks = chunk_sections(
             document_id=document.id,
             document_title=document.title,
@@ -154,23 +181,24 @@ async def ingest_document_bytes(
 
         texts = [chunk.content for chunk in chunks]
         embeddings = await asyncio.to_thread(embedder.embed_texts, texts)
-        await asyncio.to_thread(
-            vector_store.upsert_chunks,
-            chunks,
-            embeddings,
-            embedding_model=embedder.model_name,
+        await _finish_storage_write(
+            vector_store.upsert_chunks, chunks, embeddings, embedding_model=embedder.model_name
         )
 
         document.status = DocumentStatus.INDEXED.value
         document.chunk_count = len(chunks)
         document.error_message = None
         await db.commit()
-        await db.refresh(document)
         return document
-    except Exception as exc:
-        logger.warning("Indexing failed for document %s: %s", document.id, exc.__class__.__name__)
+    except (Exception, asyncio.CancelledError) as exc:
+        logger.warning("Indexing failed for document %s: %s", document_id, exc.__class__.__name__)
+        await db.rollback()
+        document = await get_document_by_id(db, document_id)
+        if document.status != DocumentStatus.PROCESSING.value:
+            # A completed commit may have released the claim before cancellation.
+            raise
         try:
-            await asyncio.to_thread(vector_store.delete_by_document_id, document.id)
+            await asyncio.to_thread(vector_store.delete_by_document_id, document_id)
         except Exception:
             logger.warning("Best-effort vector rollback failed for document %s", document.id)
 
@@ -182,6 +210,8 @@ async def ingest_document_bytes(
             else "Vector indexing failed. Delete and re-upload the document."
         )
         await db.commit()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
         await db.refresh(document)
         return document
 
@@ -302,43 +332,53 @@ async def delete_document_safely(
         -> Filesystem unlink (tolerates missing file; on OSError -> delete_failed)
         -> SQLite row delete
     """
-    document = await get_document_by_id(db, document_id)
-
-    document.status = DocumentStatus.DELETING.value
-    document.error_message = None
+    await db.rollback()
+    claimed = await db.execute(
+        update(Document)
+        .where(
+            Document.id == document_id,
+            Document.status.not_in(
+                [DocumentStatus.PROCESSING.value, DocumentStatus.DELETING.value]
+            ),
+        )
+        .values(status=DocumentStatus.DELETING.value, error_message=None)
+    )
+    if not isinstance(claimed, CursorResult) or claimed.rowcount != 1:
+        await db.rollback()
+        await get_document_by_id(db, document_id)
+        raise ConflictError("A document operation is already in progress.")
     await db.commit()
+    document = await get_document_by_id(db, document_id)
 
     # Step 1: Delete vectors from ChromaDB and verify cleanup
     try:
-        await asyncio.to_thread(vector_store.delete_by_document_id, document.id)
+        await _finish_storage_write(vector_store.delete_by_document_id, document.id)
         remaining = await asyncio.to_thread(vector_store.count_by_document_id, document.id)
         if remaining > 0:
             raise RuntimeError(f"{remaining} vector chunk(s) remained after deletion.")
-    except Exception as exc:
-        logger.error("Vector cleanup failed for document %s: %s", document.id, exc)
+    except (Exception, asyncio.CancelledError) as exc:
+        logger.error("Vector cleanup failed for document %s: %s", document.id, type(exc).__name__)
         document.status = DocumentStatus.DELETE_FAILED.value
         document.error_message = "Failed to remove document vectors from ChromaDB. Retry deletion."
         await db.commit()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
         raise ExternalServiceError(document.error_message) from exc
 
     # Step 2: Remove stored file from local disk (safe canonicalized path)
     try:
         storage_path = _safe_storage_path(settings.upload_dir_path, document.stored_filename)
 
-        def _unlink_if_exists() -> None:
-            try:
-                storage_path.unlink()
-            except FileNotFoundError:
-                return
-
-        await asyncio.to_thread(_unlink_if_exists)
-    except Exception as exc:
-        logger.error("File cleanup failed for document %s: %s", document.id, exc)
+        await _finish_storage_write(storage_path.unlink, missing_ok=True)
+    except (Exception, asyncio.CancelledError) as exc:
+        logger.error("File cleanup failed for document %s: %s", document.id, type(exc).__name__)
         document.status = DocumentStatus.DELETE_FAILED.value
         document.error_message = (
             "Vectors removed, but deleting the stored file failed. Retry deletion."
         )
         await db.commit()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
         raise ExternalServiceError(document.error_message) from exc
 
     # Step 3: Delete SQLite metadata record only after vector & file cleanup succeed

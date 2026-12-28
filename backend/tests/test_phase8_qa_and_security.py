@@ -42,7 +42,7 @@ async def test_concurrent_ticket_creation_assigns_unique_keys_without_corruption
         transport=ASGITransport(app=app_instance),
         base_url="http://localhost:3000",
     ) as ac:
-        csrf = await login_client(ac, email="manager@nexusai.dev")
+        csrf = await login_client(ac, email="manager@operiq.example.com")
 
         async def _create(idx: int):
             return await ac.post(
@@ -85,7 +85,7 @@ async def test_seeder_fails_closed_on_ambiguous_env_and_never_overwrites_real_ti
         transport=ASGITransport(app=app_instance),
         base_url="http://localhost:3000",
     ) as ac:
-        csrf = await login_client(ac, email="manager@nexusai.dev")
+        csrf = await login_client(ac, email="manager@operiq.example.com")
         created = await ac.post(
             "/api/v1/tickets",
             json={
@@ -168,7 +168,7 @@ async def test_ticket_ai_isolation_prompt_injection_and_llm_failure_handling(
         transport=ASGITransport(app=app_instance),
         base_url="http://localhost:3000",
     ) as ac:
-        csrf = await login_client(ac, email="support@nexusai.dev")
+        csrf = await login_client(ac, email="support@operiq.example.com")
 
         t1 = (
             await ac.post(

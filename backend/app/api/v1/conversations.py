@@ -9,7 +9,6 @@ from app.schemas.conversation import (
     ConversationListResponse,
     ConversationRead,
     MessageCreate,
-    MessageRead,
     SendMessageResponse,
 )
 from app.services.conversation_service import (
@@ -17,6 +16,7 @@ from app.services.conversation_service import (
     delete_user_conversation,
     get_user_conversation,
     list_user_conversations,
+    read_visible_messages,
     send_conversation_message,
     start_conversation_with_message,
 )
@@ -77,10 +77,13 @@ async def start_conversation(
         pipeline=pipeline,
         content=payload.content,
     )
+    user_message, assistant_message = await read_visible_messages(
+        db, turn.conversation.user_id, [turn.user_message, turn.assistant_message]
+    )
     return SendMessageResponse(
         conversation=ConversationRead.model_validate(turn.conversation),
-        user_message=MessageRead.model_validate(turn.user_message),
-        assistant_message=MessageRead.model_validate(turn.assistant_message),
+        user_message=user_message,
+        assistant_message=assistant_message,
         retrieved_count=turn.retrieved_count,
         model_used=turn.model_used,
     )
@@ -95,9 +98,14 @@ async def get_conversation(
     conversation_id: str,
     current_user: CurrentUser,
     db: DbSession,
+    response: Response,
 ) -> ConversationDetailRead:
     conversation = await get_user_conversation(db, current_user, conversation_id)
-    return ConversationDetailRead.model_validate(conversation)
+    response.headers["Cache-Control"] = "private, no-store"
+    return ConversationDetailRead(
+        **ConversationRead.model_validate(conversation).model_dump(),
+        messages=await read_visible_messages(db, current_user.id, conversation.messages),
+    )
 
 
 @router.post(
@@ -121,10 +129,13 @@ async def post_conversation_message(
         conversation_id=conversation_id,
         content=payload.content,
     )
+    user_message, assistant_message = await read_visible_messages(
+        db, turn.conversation.user_id, [turn.user_message, turn.assistant_message]
+    )
     return SendMessageResponse(
         conversation=ConversationRead.model_validate(turn.conversation),
-        user_message=MessageRead.model_validate(turn.user_message),
-        assistant_message=MessageRead.model_validate(turn.assistant_message),
+        user_message=user_message,
+        assistant_message=assistant_message,
         retrieved_count=turn.retrieved_count,
         model_used=turn.model_used,
     )

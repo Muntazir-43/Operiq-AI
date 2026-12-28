@@ -1,4 +1,4 @@
-"""Async Alembic migration environment for Nexus AI (SQLite batch-mode enabled)."""
+"""Async Alembic migration environment for Operiq AI (SQLite batch-mode enabled)."""
 
 import asyncio
 from logging.config import fileConfig

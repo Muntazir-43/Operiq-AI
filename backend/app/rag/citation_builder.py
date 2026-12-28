@@ -11,8 +11,14 @@ from dataclasses import dataclass
 
 from app.rag.vector_store import RetrievedChunk
 
-_CITATION_REF_RE = re.compile(r"\[(\d+)\]")
+_CITATION_REF_RE = re.compile(r"\[[ \t]*([0-9]+(?:[ \t]*,[ \t]*[0-9]+)*)[ \t]*\]")
 _EXTRA_SPACE_RE = re.compile(r"[ \t]{2,}")
+_PREVIEW_TERM_RE = re.compile(r"\b\w{4,}\b")
+
+
+def has_answer_text(answer: str) -> bool:
+    """Reject output consisting only of reference markers and punctuation."""
+    return any(character.isalnum() for character in _CITATION_REF_RE.sub("", answer))
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +41,13 @@ class CitationValidationResult:
     stripped_invalid_refs: list[int]
 
 
-def _make_snippet(text: str, max_chars: int = 320) -> str:
-    cleaned = " ".join(text.split())
+def _make_snippet(text: str, answer_terms: set[str], max_chars: int = 320) -> str:
+    # A section can cover several topics. Show the paragraph that best matches the reply.
+    paragraph = max(
+        text.split("\n\n"),
+        key=lambda item: len(answer_terms.intersection(_PREVIEW_TERM_RE.findall(item.casefold()))),
+    )
+    cleaned = " ".join(paragraph.split())
     if len(cleaned) <= max_chars:
         return cleaned
     return cleaned[: max_chars - 1].rstrip() + "…"
@@ -53,17 +64,25 @@ def validate_and_build_citations(
     stripped_invalid: list[int] = []
 
     def _replace_match(match: re.Match[str]) -> str:
-        idx = int(match.group(1))
-        if 1 <= idx <= max_index:
-            if idx not in seen_valid:
-                seen_valid.add(idx)
-                valid_indices_in_order.append(idx)
-            return f"[{idx}]"
-        stripped_invalid.append(idx)
-        return ""
+        markers: list[str] = []
+        for token in match.group(1).split(","):
+            try:
+                idx = int(token)
+            except ValueError:
+                # Python rejects unreasonably long integers. Strip the marker anyway.
+                continue
+            if 1 <= idx <= max_index:
+                if idx not in seen_valid:
+                    seen_valid.add(idx)
+                    valid_indices_in_order.append(idx)
+                markers.append(f"[{idx}]")
+            else:
+                stripped_invalid.append(idx)
+        return " ".join(markers)
 
     cleaned = _CITATION_REF_RE.sub(_replace_match, raw_answer)
     cleaned = _EXTRA_SPACE_RE.sub(" ", cleaned).replace(" .", ".").replace(" ,", ",").strip()
+    answer_terms = set(_PREVIEW_TERM_RE.findall(cleaned.casefold()))
 
     citations: list[ValidatedCitation] = []
     for idx in valid_indices_in_order:
@@ -74,7 +93,7 @@ def validate_and_build_citations(
                 document_id=chunk.document_id,
                 document_title=chunk.document_title,
                 page_or_section=chunk.page_or_section,
-                snippet=_make_snippet(chunk.raw_excerpt),
+                snippet=_make_snippet(chunk.evidence_text(1600), answer_terms),
             )
         )
 

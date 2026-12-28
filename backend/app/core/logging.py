@@ -5,12 +5,24 @@ import sys
 from contextvars import ContextVar
 
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
+agent_request_ctx: ContextVar[bool] = ContextVar("agent_request", default=False)
 
 
 class RequestIdFilter(logging.Filter):
     """Attach the current request_id to every log record."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if agent_request_ctx.get() and record.name.split(".", 1)[0] in {
+            "openai",
+            "httpx",
+            "httpcore",
+            "langchain",
+            "langchain_core",
+            "langchain_openai",
+            "langgraph",
+            "langsmith",
+        }:
+            return False
         record.request_id = request_id_ctx.get()
         return True
 

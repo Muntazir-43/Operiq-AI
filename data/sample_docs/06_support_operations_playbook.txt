@@ -1,7 +1,16 @@
-SYNTHETIC DEMONSTRATION DOCUMENT — SUPPORT TEAM PLAYBOOK (SUPPORT, MANAGER, ADMIN)
+Operiq AI — Fictional demo support operations playbook, revision 3.0
+Synthetic demonstration material. Access in this demo is limited to support staff, managers and administrators.
 
-# 1. Ticket Triage Service-Level Targets
-Support agents must acknowledge Urgent priority tickets within 30 minutes and High priority tickets within 2 business hours. Medium and Low priority tickets carry initial response targets of 1 business day and 2 business days respectively.
+# Ticket triage service-level targets
+Acknowledge Urgent tickets within 30 minutes and High tickets within 2 business hours. Medium and Low tickets have initial response targets of 1 business day and 2 business days respectively. Acknowledgments confirm receipt, impact, owner and the next update. These are initial response targets and do not promise resolution.
 
-# 2. Tier-2 Escalation Rules
-Escalate tickets to Engineering Tier-2 when an issue reproduces across 3 or more users or involves SSO login failures lasting longer than 15 minutes. Always attach error codes, user role, and reproduction steps before reassigning.
+Use Urgent for a widespread outage or critical work blocked without a workaround. Use High for substantial impact with limited scope. Medium covers ordinary work impairment and Low covers routine requests. Reassess priority when impact or workaround availability changes.
+
+# Tier-2 escalation rules
+Escalate to Engineering Tier-2 when an issue reproduces across 3 or more users or when SSO login failures last longer than 15 minutes. Attach error codes, user role, observed timestamps and reproduction steps before reassigning. Redact tokens and personal data. Keep ownership until Tier-2 acknowledges receipt.
+
+# Updates and closure
+Post customer-facing updates at least hourly for open Urgent tickets and once per business day for open High tickets. Before closure, record resolution, verification and owner. Close after the requester confirms recovery or after two unanswered follow-ups spaced one business day apart. Reopen if the same symptoms return.
+
+# Security and account recovery handoff
+Route suspected compromise to IT Security immediately. MFA resets require identity verification through the approved helpdesk flow before any reset. Never ask a requester for a password or one-time code. Link the incident record without copying restricted bridge details into the ticket.

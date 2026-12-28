@@ -4,6 +4,7 @@ import type {
   LogoutResponse,
 } from "@/types/auth";
 import type {
+  AgentReply,
   ConversationDetail,
   ConversationSummary,
   DocumentRecord,
@@ -86,7 +87,16 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 }
 
 export function fetchSystemStatus(): Promise<SystemStatus> {
-  return apiRequest<SystemStatus>("/api/v1/system/status");
+  return apiRequest<SystemStatus>("/api/v1/system/status", { cache: "no-store" });
+}
+
+export function queryAgent(question: string, signal: AbortSignal): Promise<AgentReply> {
+  return apiRequest<AgentReply>("/api/v1/agent/query", {
+    method: "POST",
+    body: JSON.stringify({ question }),
+    cache: "no-store",
+    signal,
+  });
 }
 
 export function fetchReadiness(): Promise<ReadinessStatus> {
@@ -168,7 +178,9 @@ export function fetchConversations(): Promise<ConversationListResponse> {
 export function fetchConversationDetail(
   conversationId: string
 ): Promise<ConversationDetail> {
-  return apiRequest<ConversationDetail>(`/api/v1/conversations/${conversationId}`);
+  return apiRequest<ConversationDetail>(`/api/v1/conversations/${conversationId}`, {
+    cache: "no-store",
+  });
 }
 
 export function startConversationWithMessage(

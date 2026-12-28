@@ -1,12 +1,18 @@
-SYNTHETIC DEMONSTRATION DOCUMENT — FOR NEXUS AI MVP TESTING ONLY
+Operiq AI — Fictional demo company handbook, revision 3.0
+Synthetic demonstration material. This is not a real employment policy.
 
-# 1. Working Hours and Hybrid Schedule
-Standard working hours at Nexus Corp are Monday through Friday, 9:00 AM to 5:30 PM local time, including a 45-minute lunch break. Core collaboration hours are 10:30 AM to 3:30 PM when all team members are expected to be reachable on internal messaging channels.
+# Working hours and hybrid schedule
+Standard working hours are Monday through Friday, 9:00 AM to 5:30 PM local time, including a 45-minute lunch break. Core collaboration hours are 10:30 AM to 3:30 PM local time. Keep calendars current and remain reachable during core hours unless on approved leave or in a scheduled focus block.
 
-Employees in eligible roles follow a hybrid schedule: three days per week in the office (Tuesday, Wednesday, and Thursday) and two days remote (Monday and Friday). Fully remote exceptions require written manager and HR approval.
+Eligible hybrid employees work in the office Tuesday, Wednesday, and Thursday, and remotely Monday and Friday. A fully remote exception requires written approval from both the direct manager and HR. Ask the direct manager before swapping an office day and record the approved swap in the team calendar.
 
-# 2. Workplace Conduct and Equipment
-Company laptops and credentials are issued strictly for authorized business use. Employees must lock workstations when unattended and report lost or stolen devices to IT Security within 2 hours.
+# Workplace conduct and equipment
+Use managed company laptops for business work, lock the screen when unattended, and keep security updates enabled. Report lost or stolen company devices to IT Security within 2 hours of discovery. The Security and Access Guide explains what to include.
 
-# 3. Public Holidays
-Nexus Corp observes 11 paid national holidays per calendar year. The annual holiday calendar is published by HR every December for the upcoming year.
+Report workplace conduct concerns to HR through the confidential HR intake. Managers document the next step in the restricted HR system. The support queue must not contain HR case notes.
+
+# Public holidays and coverage
+Operiq AI observes 11 paid national holidays per calendar year. HR publishes the upcoming year's holiday calendar in December. Support teams follow the posted holiday on-call schedule. Handoffs identify the owner, active urgent tickets, and the next promised update.
+
+# Where to request help
+Use the HR portal for time off, Finance Expense Form for claims, and the service desk for equipment or access issues. Include only information necessary for the request. Use IT Security for suspected phishing, account compromise or device loss.

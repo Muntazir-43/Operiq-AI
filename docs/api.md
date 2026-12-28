@@ -1,4 +1,6 @@
-# Nexus AI — REST API Reference
+# Operiq AI — REST API Reference
+
+The stateless [Agent pilot endpoint](agent.md#api-contract) is available under `/api/v1/agent/query` when enabled. The existing system status response includes an additive `agent_enabled` capability field.
 
 Base URL (direct backend): `http://127.0.0.1:8000`
 Frontend proxy base URL: `http://127.0.0.1:3000` (proxies `/api/v1/*` and `/health/*` to the backend).
@@ -56,7 +58,7 @@ All domain, HTTP, validation, and server errors return:
 - **Request Body (`extra="forbid"`):**
   ```json
   {
-    "email": "employee@nexusai.dev",
+    "email": "employee@operiq.example.com",
     "password": "<password>"
   }
   ```
@@ -65,7 +67,7 @@ All domain, HTTP, validation, and server errors return:
   {
     "user": {
       "id": "uuid",
-      "email": "employee@nexusai.dev",
+      "email": "employee@operiq.example.com",
       "full_name": "Amina Employee",
       "role": "employee",
       "is_active": true,
@@ -187,7 +189,9 @@ All conversation endpoints are strictly scoped to `Conversation.user_id == curre
 
 ### `GET /api/v1/conversations/{conversation_id}`
 
-- **Purpose:** Retrieve an owned conversation and its ordered `messages` array.
+- **Purpose:** Retrieve an owned conversation and its ordered `messages` array. Messages
+  whose evidence access cannot be verified are redacted with a placeholder and empty
+  citation data. The response uses `Cache-Control: private, no-store`.
 - **Auth / Role:** Authenticated owner only.
 - **CSRF:** Not required.
 - **Response (`200 OK`):** `ConversationDetailRead` (`ConversationRead` + `messages: MessageRead[]`).
@@ -195,7 +199,9 @@ All conversation endpoints are strictly scoped to `Conversation.user_id == curre
 
 ### `POST /api/v1/conversations/{conversation_id}/messages`
 
-- **Purpose:** Submit a follow-up question in an owned conversation using the last 6 messages as bounded context, run role-filtered RAG, and persist both messages atomically upon success.
+- **Purpose:** Submit a follow-up question in an owned conversation using up to six
+  contiguous, currently authorized messages as context, run role-filtered RAG, and
+  persist both messages atomically upon success.
 - **Auth / Role:** Authenticated owner only.
 - **CSRF:** Required.
 - **Request Body (`extra="forbid"`):** `{ "content": "1..2000 chars" }`.
@@ -344,7 +350,7 @@ All Support Ticket endpoints require `support_agent`, `manager`, or `admin`. Reg
         "requester_name": "Tariq Mehmood (Demo)",
         "assignee_id": "uuid-or-null",
         "assignee_name": "Bilal Support",
-        "assignee_email": "support@nexusai.dev",
+        "assignee_email": "support@operiq.example.com",
         "ai_summary": null,
         "created_at": "2026-12-16T05:50:00Z",
         "updated_at": "2026-12-17T03:50:00Z"
@@ -496,11 +502,11 @@ All Support Ticket endpoints require `support_agent`, `manager`, or `admin`. Reg
 
 - **Purpose:** Liveness probe confirming the FastAPI process is running.
 - **Auth / Role:** Public.
-- **Response (`200 OK`):** `{ "status": "ok", "service": "Nexus AI", "version": "0.1.0" }`.
+- **Response (`200 OK`):** `{ "status": "ok", "service": "Operiq AI", "version": "0.1.0" }`.
 
 ### `GET /health/ready`
 
-- **Purpose:** Readiness probe verifying SQLite (`SELECT 1`) and ChromaDB (`heartbeat()`).
+- **Purpose:** Readiness probe verifying the SQLite application tables and columns and the ChromaDB heartbeat. A missing application table or column returns `503` with `status: degraded` and `checks.sqlite: error`.
 - **Auth / Role:** Public.
 - **Response (`200 OK` or `503 Service Unavailable`):**
   ```json
@@ -517,7 +523,7 @@ All Support Ticket endpoints require `support_agent`, `manager`, or `admin`. Reg
 - **Response (`200 OK`):**
   ```json
   {
-    "app_name": "Nexus AI",
+    "app_name": "Operiq AI",
     "version": "0.1.0",
     "environment": "development",
     "llm_configured": true,

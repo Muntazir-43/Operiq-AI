@@ -47,7 +47,7 @@ async def test_start_conversation_and_multiturn_followup_persist_citations(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as ac:
-        csrf = await login_client(ac, email="employee@nexusai.dev")
+        csrf = await login_client(ac, email="employee@operiq.example.com")
 
         # Turn 1: atomic start creates conversation + 2 messages with citations
         turn1 = await ac.post(
@@ -108,7 +108,7 @@ async def test_failed_llm_leaves_no_empty_conversation_or_orphaned_user_message(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as ac:
-        csrf = await login_client(ac, email="employee@nexusai.dev")
+        csrf = await login_client(ac, email="employee@operiq.example.com")
 
         # 1. Failing /start must NOT create an empty conversation in SQLite
         app_instance.state.llm_provider = FailingFakeLLM()
@@ -173,8 +173,8 @@ async def test_abstention_persists_cleanly_and_cross_user_message_post_blocked(
             transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
         ) as admin_ac,
     ):
-        emp_csrf = await login_client(emp_ac, email="employee@nexusai.dev")
-        admin_csrf = await login_client(admin_ac, email="admin@nexusai.dev")
+        emp_csrf = await login_client(emp_ac, email="employee@operiq.example.com")
+        admin_csrf = await login_client(admin_ac, email="admin@operiq.example.com")
 
         # Unrelated question abstains cleanly with null citations
         abstain_resp = await emp_ac.post(

@@ -28,7 +28,7 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
       "Manage personal conversation history",
       "View account details and backend status in Settings",
     ],
-    demoEmail: "employee@nexusai.dev",
+    demoEmail: "employee@operiq.example.com",
   },
   support_agent: {
     id: "support_agent",
@@ -40,7 +40,7 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
       "Search, filter, inspect, and update support tickets",
       "Use AI ticket summarization and ticket Q&A",
     ],
-    demoEmail: "support@nexusai.dev",
+    demoEmail: "support@operiq.example.com",
   },
   manager: {
     id: "manager",
@@ -52,19 +52,19 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleDefinition> = {
       "Access Support Tickets and AI ticket summaries",
       "View Manager Overview operational metrics",
     ],
-    demoEmail: "manager@nexusai.dev",
+    demoEmail: "manager@operiq.example.com",
   },
   admin: {
     id: "admin",
     label: "Administrator",
     shortLabel: "Admin",
-    description: "Full access across all Nexus AI workspaces and Knowledge Base.",
+    description: "Full access across all Operiq AI workspaces and Knowledge Base.",
     permissionsSummary: [
       "Full access to AI Knowledge Assistant across all document access tiers",
       "Upload, configure role visibility, and delete Knowledge Base documents",
       "Full access to Support Tickets, Manager Overview, and Settings",
     ],
-    demoEmail: "admin@nexusai.dev",
+    demoEmail: "admin@operiq.example.com",
   },
 };
 

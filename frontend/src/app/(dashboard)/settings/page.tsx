@@ -45,7 +45,7 @@ export default function SettingsPage() {
         setError(
           err instanceof ApiClientError
             ? err.message
-            : "Unable to reach the Nexus AI backend API."
+            : "Unable to reach the Operiq AI backend API."
         );
       } finally {
         if (active) setLoading(false);

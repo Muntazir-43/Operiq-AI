@@ -1,1 +1,1 @@
-"""Nexus AI backend application package."""
+"""Operiq AI backend application package."""

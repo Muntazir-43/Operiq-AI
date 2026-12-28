@@ -8,6 +8,20 @@ export interface Citation {
   snippet: string;
 }
 
+export interface AgentTicketReference {
+  index: number;
+  ticket_id: string;
+  ticket_key: string;
+  title: string;
+}
+
+export interface AgentReply {
+  answer: string;
+  citations: Citation[];
+  ticket_references: AgentTicketReference[];
+  abstained: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";

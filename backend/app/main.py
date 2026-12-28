@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.agent.runner import AgentRunner, agent_available
 from app.api.health import router as health_router
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
@@ -92,6 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.vector_store = ChromaVectorStore(persist_dir=active_settings.chroma_dir_path)
         llm_service = OpenAICompatibleLLMService(settings=active_settings)
         app.state.llm_provider = llm_service
+        if agent_available(active_settings):
+            app.state.agent_runner = AgentRunner(active_settings)
         logger.info(
             "Started %s v%s (env=%s)",
             active_settings.app_name,

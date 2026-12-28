@@ -23,7 +23,7 @@ class Settings(BaseSettings):
 
     # Application
     app_env: Literal["development", "test", "production"] = "development"
-    app_name: str = "Nexus AI"
+    app_name: str = "Operiq AI"
     app_version: str = "0.1.0"
     log_level: str = "INFO"
     backend_host: str = "127.0.0.1"
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
-    demo_seed_password: SecretStr = Field(default=SecretStr("NexusDemo!2026"))
+    demo_seed_password: SecretStr = Field(default=SecretStr(""))
     login_rate_limit_max_attempts: int = Field(default=5, ge=1, le=100)
     login_rate_limit_window_seconds: int = Field(default=60, ge=10, le=3600)
     login_rate_limit_cooldown_seconds: int = Field(default=120, ge=5, le=3600)
@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     llm_model: str = "llama-3.3-70b-versatile"
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+
+    # Read-only synthetic-data agent pilot
+    agent_enabled: bool = False
+    agent_max_tools: int = Field(default=4, ge=1, le=4)
+    agent_max_provider_calls: int = Field(default=4, ge=1, le=4)
+    agent_timeout_seconds: float = Field(default=45, gt=0, le=45)
+    agent_max_concurrent: int = Field(default=2, ge=1, le=4)
 
     # Embeddings & RAG
     embedding_model: str = "BAAI/bge-small-en-v1.5"

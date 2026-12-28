@@ -10,10 +10,10 @@ from tests.conftest import login_client
 @pytest.mark.parametrize(
     ("email", "expected_docs", "expected_tickets", "expected_overview"),
     [
-        ("employee@nexusai.dev", 403, 403, 403),
-        ("support@nexusai.dev", 403, 200, 403),
-        ("manager@nexusai.dev", 403, 200, 200),
-        ("admin@nexusai.dev", 200, 200, 200),
+        ("employee@operiq.example.com", 403, 403, 403),
+        ("support@operiq.example.com", 403, 200, 403),
+        ("manager@operiq.example.com", 403, 200, 200),
+        ("admin@operiq.example.com", 200, 200, 200),
     ],
 )
 async def test_role_based_access_matrix_enforced_on_backend(
@@ -70,8 +70,8 @@ async def test_cross_user_conversation_isolation_even_for_admin(
             base_url="http://localhost:3000",
         ) as admin_client,
     ):
-        emp_csrf = await login_client(employee_client, email="employee@nexusai.dev")
-        admin_csrf = await login_client(admin_client, email="admin@nexusai.dev")
+        emp_csrf = await login_client(employee_client, email="employee@operiq.example.com")
+        admin_csrf = await login_client(admin_client, email="admin@operiq.example.com")
 
         created = await employee_client.post(
             "/api/v1/conversations",

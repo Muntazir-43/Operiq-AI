@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Check, Copy } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Check, Copy, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { BrandMark } from "@/components/common/brand-mark";
 import { CitationChip } from "@/components/chat/citation-chip";
 import { Button } from "@/components/ui/button";
-import type { ChatMessage, Citation } from "@/types/domain";
+import type { AgentTicketReference, ChatMessage, Citation } from "@/types/domain";
 import { cn } from "@/lib/utils";
 
 interface MessageBubbleProps {
   message: ChatMessage;
   onSelectCitation?: (citation: Citation) => void;
+  ticketReferences?: AgentTicketReference[];
 }
 
 function formatMessageTime(iso?: string): string | null {
@@ -27,6 +29,7 @@ function formatMessageTime(iso?: string): string | null {
 export function MessageBubble({
   message,
   onSelectCitation,
+  ticketReferences = [],
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
 
@@ -65,7 +68,7 @@ export function MessageBubble({
       >
         <div className="flex items-center justify-between gap-2 pb-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-foreground">Nexus AI</span>
+            <span className="text-xs font-semibold text-foreground">Operiq AI</span>
             {timeLabel && (
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                 {timeLabel}
@@ -119,6 +122,26 @@ export function MessageBubble({
                   citation={citation}
                   onSelect={onSelectCitation}
                 />
+              ))}
+            </div>
+          </div>
+        )}
+        {ticketReferences.length > 0 && (
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              Support tickets ({ticketReferences.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {ticketReferences.map((reference) => (
+                <Link
+                  key={reference.index}
+                  href={`/tickets?ticket=${encodeURIComponent(reference.ticket_id)}`}
+                  title={reference.title}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Ticket className="size-3.5" aria-hidden="true" />
+                  [T{reference.index}] {reference.ticket_key}
+                </Link>
               ))}
             </div>
           </div>

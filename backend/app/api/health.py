@@ -7,9 +7,11 @@ import chromadb
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import select
 
+import app.models  # noqa: F401 — register all application tables
 from app.api.deps import DbSession, SettingsDep
+from app.db.base import Base
 
 router = APIRouter(tags=["health"])
 
@@ -55,14 +57,15 @@ async def health_live(settings: SettingsDep) -> LiveResponse:
     summary="Readiness probe verifying SQLite and ChromaDB",
 )
 async def health_ready(db: DbSession, settings: SettingsDep) -> JSONResponse:
-    """Verify real SQLite and ChromaDB readiness before serving traffic."""
+    """Verify the SQLite application schema and ChromaDB before serving traffic."""
     sqlite_status: Literal["ok", "error"] = "error"
     chroma_status: Literal["ok", "error"] = "error"
 
     try:
-        result = await db.execute(text("SELECT 1"))
-        if result.scalar() == 1:
-            sqlite_status = "ok"
+        # Prepare a read of every mapped table and column without fetching any rows.
+        for table in Base.metadata.sorted_tables:
+            await db.execute(select(table).limit(0))
+        sqlite_status = "ok"
     except Exception:
         sqlite_status = "error"
 

@@ -16,7 +16,7 @@ from app.core.config import Settings
 
 _password_hasher = PasswordHash((Argon2Hasher(),))
 # Pre-computed Argon2id hash used when an account does not exist to equalize verification timing.
-_DUMMY_PASSWORD_HASH = _password_hasher.hash("nexus-dummy-timing-equalizer-password")
+_DUMMY_PASSWORD_HASH = _password_hasher.hash("operiq-dummy-timing-equalizer-password")
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,8 @@
-# Nexus AI — System Architecture
+# Operiq AI — System Architecture
 
-This document describes the **actual implemented architecture** of the Nexus AI MVP. It reflects the current codebase in `frontend/` and `backend/` and distinguishes implemented behavior from out-of-scope future enhancements.
+The opt-in [Agent pilot](agent.md) runs inside the existing FastAPI process. It uses bounded LangChain orchestration over the current retriever and ticket services. Agent state and evidence live only for the request. The existing conversation and direct RAG paths remain independent.
+
+This document describes the **actual implemented architecture** of the Operiq AI MVP. It reflects the current codebase in `frontend/` and `backend/` and distinguishes implemented behavior from out-of-scope future enhancements.
 
 ---
 
@@ -35,7 +37,7 @@ The frontend is a **Next.js 16 App Router** TypeScript application using Tailwin
 
 ### Route Organization
 
-- `src/app/(auth)/login/page.tsx` — Standalone sign-in screen with client validation, password visibility toggle, and development demo account email prefill.
+- `src/app/(auth)/login/page.tsx` — Standalone sign-in screen with client validation, password visibility toggle, and local test account email prefill.
 - `src/app/(dashboard)/layout.tsx` — Authenticated shell wrapping all workspace routes in `AppShell` and `RoleRouteGuard`:
   - `/` (`page.tsx`) — **AI Knowledge Assistant** (primary landing workspace, URL-synced via `/?c=<conversation_id>`).
   - `/knowledge-base` — **Knowledge Base Management** (Administrator only).
@@ -143,6 +145,7 @@ erDiagram
         string role
         text content
         json citations_json
+        json source_document_ids
         boolean abstained
         datetime created_at
     }
@@ -203,13 +206,13 @@ flowchart TD
     Q["Authenticated User Question\n(Role from SQLite session)"]
     Embed["FastEmbed Query Vector\n(BAAI/bge-small-en-v1.5)"]
     Search["ChromaDB Cosine Query\nwhere: role_<user_role> == True\ntop_k = 5"]
-    Gate{"Any chunk similarity\n>= 0.58?"}
+    Gate{"Any relevant chunk with\ncurrent SQLite access?"}
     AbstainNoEvidence["Return Abstention\n(abstained=true, citations=[])"]
     Prompt["Build Delimiter-Escaped Prompt\n<source_document> + optional\n<conversation_history> (last 6)"]
     LLMCall["OpenAICompatibleLLMService\n(Gemini / Groq via .env)"]
-    CheckRefusal{"Starts with\nINSUFFICIENT_EVIDENCE:?"}
-    AbstainLLM["Strip prefix & Return Abstention\n(abstained=true, citations=[])"]
-    Cite["Deterministic Citation Builder\nValidate [n] in 1..len(chunks)\nStrip out-of-range markers"]
+    CheckRefusal{"Model abstained or\nsource access changed?"}
+    AbstainLLM["Return Standard Abstention\n(abstained=true, citations=[])"]
+    Cite["Validate single and grouped references\nAbstain if none resolve"]
     Persist["Atomic SQLite Commit\n(Conversation + User & Assistant Messages)"]
 
     Q --> Embed --> Search --> Gate
@@ -221,6 +224,7 @@ flowchart TD
 
 - **Prompt Injection Defense (`rag/prompt_templates.py`):** System rules designate `<source_document>` and `<conversation_history>` blocks as untrusted reference data; closing delimiter tags inside documents or chat history are HTML-escaped before prompt assembly.
 - **Atomic Persistence (`services/conversation_service.py`):** Read transactions are released (`await db.rollback()`) before awaiting external LLM calls, and new conversations/turns commit **only after** RAG succeeds — failed LLM calls never create empty conversations or orphaned user messages.
+- **Saved-message access:** Knowledge records dependencies from all prompt sources and inherited history. Current access controls both transcript reads and history sent to the model. [Migration and legacy behavior](phase-4-security.md#upgrade-and-saved-knowledge-access)
 - **Citation Validation Scope (`rag/citation_builder.py`):** Deterministically validates citation **reference provenance** against the chunks retrieved in the current request and strips fabricated out-of-range `[n]` indices. It does not perform secondary semantic entailment verification.
 
 ---

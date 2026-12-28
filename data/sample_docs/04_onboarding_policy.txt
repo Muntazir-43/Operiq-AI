@@ -1,12 +1,17 @@
-SYNTHETIC DEMONSTRATION DOCUMENT — FOR NEXUS AI MVP TESTING ONLY
+Operiq AI — Fictional demo onboarding guide, revision 3.0
+Synthetic demonstration material. This is not a real employment policy.
 
-# 1. Pre-Boarding and Day One Setup
-New hires receive their corporate email, SSO invite, and laptop shipping tracking link 5 business days before their start date. On Day 1, employees attend a 60-minute IT & Security orientation at 9:30 AM, followed by an HR benefits briefing at 11:00 AM.
+# Pre-boarding and day one
+New hires receive their corporate email, SSO invitation, and laptop shipment tracking link 5 business days before their start date. If the laptop has not arrived by the end of the preceding business day, open an onboarding support ticket and tell the hiring manager. Use the SSO invitation only from the approved corporate domain.
 
-# 2. Onboarding Buddy Program
-Every new employee is paired with an Onboarding Buddy from their department for their first 60 days. The buddy hosts twice-weekly 15-minute check-ins during the first two weeks to help navigate internal tools, codebases, and team rituals.
+On Day 1, employees attend a 60-minute IT and Security orientation at 9:30 AM local time, followed by an HR benefits briefing at 11:00 AM local time. Set up MFA and verify the device is enrolled before accessing internal resources. The manager confirms role-specific access after orientation.
 
-# 3. 30-60-90 Day Milestones
-- Day 30: Complete mandatory compliance trainings (Information Security, Code of Conduct, Data Privacy) and deliver first scoped starter project.
-- Day 60: Complete mid-probation feedback review with direct manager and take independent ownership of recurring team workflows.
-- Day 90: Complete formal probation sign-off and establish quarterly performance objectives.
+# Buddy program and week one
+Each new hire has a buddy from their department for the first 60 days. The buddy runs twice-weekly 15-minute check-ins during the first two weeks. By the end of week one, the hire should have met the team, tested access to core tools, and reviewed security and support procedures.
+
+# 30-60-90 day milestones
+- Day 30: Complete Information Security, Code of Conduct, and Data Privacy training and deliver the agreed starter project.
+- Day 60: Complete a mid-probation feedback review with the direct manager and take ownership of a recurring team workflow.
+- Day 90: Complete formal probation sign-off and agree quarterly performance objectives.
+
+The hiring manager records milestone completion in the onboarding tracker. Blocked items stay open with an owner and target date.

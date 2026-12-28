@@ -27,7 +27,7 @@ def test_pdf_docx_and_txt_extraction_preserves_provenance() -> None:
     pdf_sections = extract_sections(
         (SAMPLE_DIR / "02_leave_policy.pdf").read_bytes(), DocumentType.PDF
     )
-    assert len(pdf_sections) == 2
+    assert len(pdf_sections) == 3
     assert pdf_sections[0].page_or_section == "Page 1"
     assert "20 paid annual leave days" in pdf_sections[0].text
     assert pdf_sections[1].page_or_section == "Page 2"
@@ -44,7 +44,7 @@ def test_pdf_docx_and_txt_extraction_preserves_provenance() -> None:
     txt_sections = extract_sections(
         (SAMPLE_DIR / "01_employee_handbook.txt").read_bytes(), DocumentType.TXT
     )
-    assert any("Working Hours" in s.page_or_section for s in txt_sections)
+    assert any("Working hours" in s.page_or_section for s in txt_sections)
     assert "9:00 AM to 5:30 PM" in "\n".join(s.text for s in txt_sections)
 
 
@@ -79,7 +79,7 @@ async def test_upload_validation_rejects_invalid_oversized_and_duplicate_files(
     seeded_db: None,
 ) -> None:
     app_instance.state.embedder = DeterministicTestEmbedder()
-    csrf = await login_client(client, email="admin@nexusai.dev")
+    csrf = await login_client(client, email="admin@operiq.example.com")
 
     # 1. Unsupported extension
     bad_ext = await client.post(
@@ -164,7 +164,7 @@ async def test_failed_indexing_marks_failed_without_premature_indexed_status(
     seeded_db: None,
 ) -> None:
     app_instance.state.embedder = DeterministicTestEmbedder()
-    csrf = await login_client(client, email="admin@nexusai.dev")
+    csrf = await login_client(client, email="admin@operiq.example.com")
 
     with patch.object(
         app_instance.state.vector_store,
@@ -194,7 +194,7 @@ async def test_safe_deletion_and_failure_recovery_retry(
     seeded_db: None,
 ) -> None:
     app_instance.state.embedder = DeterministicTestEmbedder()
-    csrf = await login_client(client, email="admin@nexusai.dev")
+    csrf = await login_client(client, email="admin@operiq.example.com")
 
     upload_resp = await client.post(
         "/api/v1/documents",

@@ -5,6 +5,7 @@ export interface SystemStatus {
   llm_configured: boolean;
   llm_model: string;
   embedding_model: string;
+  agent_enabled?: boolean;
 }
 
 export interface ReadinessStatus {

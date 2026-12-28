@@ -76,10 +76,10 @@ export default function LoginPage() {
         <div className="flex flex-col items-center text-center">
           <BrandMark size="lg" />
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
-            Sign in to Nexus AI
+            Sign in to Operiq AI
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Internal Enterprise Knowledge &amp; Operations Assistant
+            Enterprise Knowledge &amp; Operations Copilot
           </p>
         </div>
 
@@ -111,7 +111,7 @@ export default function LoginPage() {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="name@nexusai.dev"
+                  placeholder="name@operiq.example.com"
                   value={email}
                   disabled={submitting}
                   onChange={(e) => {
@@ -200,11 +200,11 @@ export default function LoginPage() {
           </form>
         </div>
 
-        {/* Seeded Development Demo Accounts Reference */}
+        {/* Local development accounts */}
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium text-foreground">
-              Development Demo Accounts
+              Local Test Accounts
             </p>
             <span className="font-mono text-[10px] text-muted-foreground">
               Click email to prefill
@@ -231,7 +231,7 @@ export default function LoginPage() {
             })}
           </div>
           <p className="mt-2.5 border-t border-border pt-2 text-[11px] text-muted-foreground">
-            Demo password is configured via{" "}
+            The local test password is configured via{" "}
             <code className="font-mono text-foreground">DEMO_SEED_PASSWORD</code>{" "}
             (see <code className="font-mono text-foreground">README.md</code>).
           </p>

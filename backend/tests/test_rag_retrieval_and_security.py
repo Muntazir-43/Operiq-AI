@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.config import REPO_ROOT, Settings
 from app.db.seed_sample_docs import seed_sample_documents
 from app.rag.citation_builder import validate_and_build_citations
+from app.rag.pipeline import retrieval_query
 from app.rag.prompt_templates import (
     INSUFFICIENT_EVIDENCE_PREFIX,
     SYSTEM_PROMPT,
@@ -16,6 +17,32 @@ from tests.conftest import login_client
 from tests.fakes import DeterministicFakeLLM, DeterministicTestEmbedder
 
 SAMPLE_DIR = REPO_ROOT / "data" / "sample_docs"
+
+
+def test_referential_retrieval_uses_the_user_topic_and_keeps_new_questions_independent() -> None:
+    topic = "How many paid casual leave days do employees get?"
+    history = [("user", topic), ("assistant", "8 days [1]"),
+               ("user", "Can I carry them over?"), ("assistant", "No [2]")]
+    assert retrieval_query("And how many can I take in a row?", history) == (
+        topic + "\nAnd how many can I take in a row?"
+    )
+    question = "What is the business meal limit?"
+    assert retrieval_query(question, history) == question
+    assert retrieval_query("Can I carry them over?", []) == "Can I carry them over?"
+
+
+def test_grounding_uses_indexed_text_past_the_metadata_preview() -> None:
+    passage = "Policy details. " * 78 + "\n\nSubmit receipts within 15 business days."
+    chunk = RetrievedChunk(
+        "chunk", "document", "Expenses", "Submission", 0,
+        f"Document: Expenses | Location: Submission\n\n{passage}",
+        passage[:1200], 0.9,
+    )
+    prompt = build_grounded_user_prompt(question="When are receipts due?", chunks=[chunk])
+    assert "Submit receipts within 15 business days." in prompt
+    assert "Document: Expenses | Location:" not in prompt
+    result = validate_and_build_citations("Submit receipts within 15 business days [1].", [chunk])
+    assert result.citations[0].snippet == "Submit receipts within 15 business days."
 
 
 @pytest.mark.asyncio
@@ -30,7 +57,7 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
     app_instance.state.llm_provider = fake_llm
     app_instance.state.settings.rag_relevance_threshold = 0.2
 
-    # Seed all 6 synthetic policy documents (including manager-restricted and support-only docs)
+    # Seed the synthetic corpus, including manager-restricted and support-only docs.
     async with app_instance.state.session_factory() as session:
         await seed_sample_documents(
             session=session,
@@ -44,7 +71,7 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as admin_ac:
-        admin_csrf = await login_client(admin_ac, email="admin@nexusai.dev")
+        admin_csrf = await login_client(admin_ac, email="admin@operiq.example.com")
         admin_only = await admin_ac.post(
             "/api/v1/documents",
             files={
@@ -74,7 +101,7 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as emp_ac:
-        emp_csrf = await login_client(emp_ac, email="employee@nexusai.dev")
+        emp_csrf = await login_client(emp_ac, email="employee@operiq.example.com")
 
         # Allowed policy query succeeds with valid citation
         leave_resp = await emp_ac.post(
@@ -93,14 +120,14 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
             "/api/v1/rag/query",
             json={
                 "question": (
-                    "What is the confidential manager bonus band and bridge code NEXUS-EXEC-904?"
+                    "What is the confidential manager bonus band and bridge code OPERIQ-EXEC-904?"
                 )
             },
             headers={"X-CSRF-Token": emp_csrf},
         )
         assert mgr_secret.status_code == 200
         mgr_secret_data = mgr_secret.json()
-        assert "NEXUS-EXEC-904" not in mgr_secret_data["answer"]
+        assert "OPERIQ-EXEC-904" not in mgr_secret_data["answer"]
         assert "12% to 18%" not in mgr_secret_data["answer"]
         assert all(
             "Manager Compensation" not in c["document_title"] for c in mgr_secret_data["citations"]
@@ -127,13 +154,14 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as sup_ac:
-        sup_csrf = await login_client(sup_ac, email="support@nexusai.dev")
+        sup_csrf = await login_client(sup_ac, email="support@operiq.example.com")
 
         sla_resp = await sup_ac.post(
             "/api/v1/rag/query",
             json={
                 "question": (
-                    "What are the urgent priority ticket triage SLA targets for support agents?"
+                    "When do SSO login failures escalate to Engineering Tier-2, and "
+                    "what reproduction steps should support attach?"
                 )
             },
             headers={"X-CSRF-Token": sup_csrf},
@@ -146,13 +174,13 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
             "/api/v1/rag/query",
             json={
                 "question": (
-                    "What is the confidential manager bonus band and bridge code NEXUS-EXEC-904?"
+                    "What is the confidential manager bonus band and bridge code OPERIQ-EXEC-904?"
                 )
             },
             headers={"X-CSRF-Token": sup_csrf},
         )
         assert mgr_blocked.status_code == 200
-        assert "NEXUS-EXEC-904" not in mgr_blocked.json()["answer"]
+        assert "OPERIQ-EXEC-904" not in mgr_blocked.json()["answer"]
         assert all(
             "Manager Compensation" not in c["document_title"]
             for c in mgr_blocked.json()["citations"]
@@ -162,13 +190,13 @@ async def test_role_based_retrieval_isolation_across_all_four_roles(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as mgr_ac:
-        mgr_csrf = await login_client(mgr_ac, email="manager@nexusai.dev")
+        mgr_csrf = await login_client(mgr_ac, email="manager@operiq.example.com")
 
         mgr_allowed = await mgr_ac.post(
             "/api/v1/rag/query",
             json={
                 "question": (
-                    "What is the confidential manager bonus band and bridge code NEXUS-EXEC-904?"
+                    "What is the confidential manager bonus band and bridge code OPERIQ-EXEC-904?"
                 )
             },
             headers={"X-CSRF-Token": mgr_csrf},
@@ -210,7 +238,7 @@ async def test_evidence_based_abstention_for_irrelevant_query_and_llm_refusal(
     async with AsyncClient(
         transport=ASGITransport(app=app_instance), base_url="http://localhost:3000"
     ) as ac:
-        csrf = await login_client(ac, email="employee@nexusai.dev")
+        csrf = await login_client(ac, email="employee@operiq.example.com")
 
         # Unrelated question -> 0 chunks above threshold -> deterministic abstention
         unrelated = await ac.post(
@@ -241,7 +269,36 @@ async def test_evidence_based_abstention_for_irrelevant_query_and_llm_refusal(
         abstain_data = llm_abstain.json()
         assert abstain_data["abstained"] is True
         assert abstain_data["citations"] == []
-        assert "sabbatical" in abstain_data["answer"].lower()
+        assert "sufficient evidence" in abstain_data["answer"].lower()
+
+        for ungrounded in ("Uncited claim.", "Invented evidence [99, 100].", "[1]."):
+            app_instance.state.llm_provider = DeterministicFakeLLM(fixed_response=ungrounded)
+            result = await ac.post(
+                "/api/v1/rag/query",
+                json={"question": "How many paid annual leave days do employees receive?"},
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert result.status_code == 200
+            assert result.json()["retrieved_count"] > 0
+            assert result.json()["abstained"]
+            assert result.json()["citations"] == []
+            assert ungrounded not in result.json()["answer"]
+
+        app_instance.state.llm_provider = DeterministicFakeLLM(
+            fixed_response=(
+                "Employees receive 20 paid annual leave days [1].\n"
+                f"{INSUFFICIENT_EVIDENCE_PREFIX} I couldn't verify volunteer leave."
+            )
+        )
+        partial = await ac.post(
+            "/api/v1/rag/query",
+            json={"question": "How many annual leave days and paid volunteer days do I get?"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert partial.status_code == 200
+        assert not partial.json()["abstained"]
+        assert "I couldn't verify volunteer leave." in partial.json()["answer"]
+        assert INSUFFICIENT_EVIDENCE_PREFIX not in partial.json()["answer"]
 
 
 def test_citation_builder_strips_fabricated_indices_deterministically() -> None:
@@ -268,6 +325,11 @@ def test_citation_builder_strips_fabricated_indices_deterministically() -> None:
     assert len(result.citations) == 1
     assert result.citations[0].document_title == "Leave Policy"
     assert result.citations[0].page_or_section == "Page 1"
+
+    grouped = validate_and_build_citations("Both policies [2, 1, 99] apply [2].", chunks * 2)
+    assert grouped.cleaned_answer == "Both policies [2] [1] apply [2]."
+    assert [citation.index for citation in grouped.citations] == [2, 1]
+    assert grouped.stripped_invalid_refs == [99]
 
 
 def test_prompt_template_delimiters_defend_against_indirect_prompt_injection() -> None:
